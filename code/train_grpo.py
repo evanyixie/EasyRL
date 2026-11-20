@@ -1,0 +1,202 @@
+#!/usr/bin/env python3
+"""最小 GRPO 训练脚本。跑通用，不做工程优化。
+
+前置：
+    pip install "trl[math_verify]" transformers datasets accelerate peft
+    python code/prepare_data.py --dataset gsm8k --target trl --out data/gsm8k_trl
+
+用法：
+    python code/train_grpo.py --model ./models/qwen05 --data ./data/gsm8k_trl \
+        --output runs/exp1 --num-generations 8 --max-steps 200
+
+先验证数据不看训练：
+    python code/train_grpo.py --model ./models/qwen05 --data ./data/gsm8k_trl --dry-run
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from dataclasses import fields
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+
+def parse_args():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--model", required=True, help="模型目录或 HF 名字")
+    ap.add_argument("--data", required=True, help="prepare_data.py 的输出目录（含 train.jsonl）")
+    ap.add_argument("--output", default="runs/exp1")
+    ap.add_argument("--num-generations", type=int, default=8, help="组大小 G")
+    ap.add_argument("--learning-rate", type=float, default=1e-6)
+    ap.add_argument("--batch-size", type=int, default=8, help="每卡批大小，必须是组大小的整数倍")
+    ap.add_argument("--grad-accum", type=int, default=1)
+    ap.add_argument("--max-completion-length", type=int, default=512)
+    ap.add_argument("--max-steps", type=int, default=200)
+    ap.add_argument("--beta", type=float, default=0.0, help="KL 系数，0 表示不加")
+    ap.add_argument("--epsilon-high", type=float, default=None, help="DAPO 的 clip-higher，常用 0.28")
+    ap.add_argument("--format-weight", type=float, default=0.2, help="格式奖励权重，0 表示关掉")
+    ap.add_argument("--strict-format", action="store_true", help="用更严的格式奖励")
+    ap.add_argument("--use-lora", action="store_true", help="显存紧时开这个")
+    ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--report-to", default="none", help="none / swanlab / wandb")
+    ap.add_argument("--dry-run", action="store_true", help="只检查数据和配置，不训练")
+    return ap.parse_args()
+
+
+def load_data(data_dir: str):
+    train_path = os.path.join(data_dir, "train.jsonl")
+    if not os.path.exists(train_path):
+        raise SystemExit(f"找不到 {train_path}，先跑 prepare_data.py")
+
+    rows = []
+    with open(train_path, encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if line:
+                rows.append(json.loads(line))
+
+    missing = {"prompt", "ground_truth"} - set(rows[0].keys())
+    if missing:
+        raise SystemExit(f"数据缺字段 {missing}，当前字段：{list(rows[0].keys())}")
+    return rows
+
+
+def check_data(rows, num_generations: int):
+    """几个能在开跑之前发现的低级错误。"""
+    problems = []
+
+    bad_gt = sum(1 for x in rows if not x.get("ground_truth"))
+    if bad_gt:
+        problems.append(f"{bad_gt} 条样本的 ground_truth 为空")
+
+    sample_prompt = rows[0]["prompt"]
+    if not isinstance(sample_prompt, (list, dict)):
+        problems.append(f"prompt 不是对话格式（{type(sample_prompt)}），检查转换脚本")
+
+    if len(rows) < num_generations:
+        problems.append(f"数据只有 {len(rows)} 条，少于组大小 {num_generations}")
+
+    fields = sorted(rows[0].keys())
+    print(f"数据检查：{len(rows)} 条，字段 {fields}")
+    print(f"  第一条 prompt: {json.dumps(sample_prompt, ensure_ascii=False)[:120]}…")
+    print(f"  第一条答案: {rows[0]['ground_truth']}")
+    if problems:
+        for p in problems:
+            print(f"  [问题] {p}")
+        raise SystemExit("数据处理有问题，先修再跑")
+    print("  检查通过")
+    return True
+
+
+def build_config(args):
+    from trl import GRPOConfig
+
+    desired = dict(
+        output_dir=args.output,
+        learning_rate=args.learning_rate,
+        num_generations=args.num_generations,
+        per_device_train_batch_size=args.batch_size,
+        gradient_accumulation_steps=args.grad_accum,
+        max_completion_length=args.max_completion_length,
+        max_steps=args.max_steps,
+        logging_steps=5,
+        save_steps=max(50, args.max_steps // 4),
+        save_total_limit=2,
+        beta=args.beta,
+        seed=args.seed,
+        report_to=args.report_to,
+        gradient_checkpointing=True,
+    )
+    if args.epsilon_high is not None:
+        desired["epsilon_high"] = args.epsilon_high
+
+    # 不同版本的 GRPOConfig 字段不完全一样，多余的丢掉并提示
+    valid = {f.name for f in fields(GRPOConfig)}
+    dropped = sorted(set(desired) - valid)
+    if dropped:
+        print(f"[提示] 当前 TRL 版本没有这些字段，已忽略：{dropped}")
+    return GRPOConfig(**{k: v for k, v in desired.items() if k in valid})
+
+
+def main():
+    args = parse_args()
+
+    if args.batch_size % args.num_generations != 0:
+        print(
+            f"[警告] batch-size={args.batch_size} 不能被组大小 {args.num_generations} 整除，"
+            "组会被拆开，这是最常见的报错来源"
+        )
+
+    # 先查数据，这样在没有 GPU 的机器上也能用 --dry-run 验证数据
+    rows = load_data(args.data)
+    check_data(rows, args.num_generations)
+
+    print(f"\n模型：{args.model}")
+    print(f"组大小 G={args.num_generations}，批 {args.batch_size}，步数 {args.max_steps}")
+    print(f"奖励：对错 1.0 ＋ 格式 {args.format_weight}{'（严格）' if args.strict_format else ''}")
+
+    if args.dry_run:
+        print("\n--dry-run：数据没问题，未开始训练")
+        return
+
+    try:
+        import torch
+        from datasets import Dataset
+        from transformers import AutoModelForCausalLM, AutoTokenizer
+        from trl import GRPOTrainer
+    except ImportError as exc:
+        raise SystemExit(
+            f"缺依赖：{exc}\n装一遍：pip install \"trl[math_verify]\" transformers datasets accelerate peft"
+        )
+
+    from rewards import make_rewards
+
+    config = build_config(args)
+
+    if not torch.cuda.is_available():
+        raise SystemExit("没有检测到 GPU。训练需要显卡，评测可以用 eval.py 在 CPU 上跑小样本")
+
+    tokenizer = AutoTokenizer.from_pretrained(args.model)
+    model = AutoModelForCausalLM.from_pretrained(
+        args.model,
+        torch_dtype=torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16,
+    )
+
+    peft_config = None
+    if args.use_lora:
+        from peft import LoraConfig
+
+        peft_config = LoraConfig(
+            r=16,
+            lora_alpha=32,
+            lora_dropout=0.05,
+            target_modules=["q_proj", "k_proj", "v_proj", "o_proj"],
+            task_type="CAUSAL_LM",
+        )
+        print("已开启 LoRA")
+
+    # 不同版本对这个参数叫法不同：新版本 processing_class，旧版本 tokenizer
+    import inspect
+
+    sig = inspect.signature(GRPOTrainer.__init__).parameters
+    tokenizer_key = "processing_class" if "processing_class" in sig else "tokenizer"
+
+    trainer = GRPOTrainer(
+        model=model,
+        args=config,
+        train_dataset=Dataset.from_list(rows),
+        reward_funcs=[make_rewards(args.format_weight, args.strict_format)],
+        peft_config=peft_config,
+        **{tokenizer_key: tokenizer},
+    )
+    trainer.train()
+    trainer.save_model(os.path.join(args.output, "final"))
+    print(f"\n模型已保存到 {args.output}/final")
+    print(f"评测：python code/eval.py --data {args.data} --model {args.output}/final")
+
+
+if __name__ == "__main__":
+    main()

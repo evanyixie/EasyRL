@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RL 与 AgentRL 学习手册 · 干中学版 · 2026</title>
+<style>
+  :root{
+    --bg:#ffffff; --bg-soft:#faf9f7; --bg-code:#f4f2ed;
+    --text:#2C2C2A; --muted:#5F5E5A; --faint:#888780;
+    --border:#e8e6e0; --border-strong:#d3d1c7;
+    --blue:#185FA5; --blue-bg:#E6F1FB;
+    --red:#A32D2D; --red-bg:#FCEBEB; --red-line:#E24B4A;
+    --amber:#854F0B; --amber-bg:#FAEEDA; --amber-line:#BA7517;
+    --green:#0F6E56; --green-bg:#E1F5EE; --green-line:#1D9E75;
+    --radius:10px;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    font-size:15px; line-height:1.75; -webkit-font-smoothing:antialiased;
+  }
+  .layout{display:flex; min-height:100vh}
+  aside{
+    width:278px; flex:0 0 278px; position:fixed; top:0; bottom:0; left:0;
+    background:var(--bg-soft); border-right:1px solid var(--border);
+    padding:22px 16px 40px; overflow-y:auto;
+  }
+  aside h1{font-size:17px; margin:0 0 2px; font-weight:600; letter-spacing:.2px}
+  aside .sub{font-size:12px; color:var(--faint); margin-bottom:16px}
+  .search{
+    width:100%; padding:8px 10px; margin-bottom:14px; font-size:13px;
+    border:1px solid var(--border-strong); border-radius:7px; background:#fff; color:var(--text);
+  }
+  .search:focus{outline:2px solid var(--blue-bg); border-color:var(--blue)}
+  nav a{
+    display:block; padding:5px 9px; margin:1px 0; border-radius:6px;
+    color:var(--muted); text-decoration:none; font-size:13px; line-height:1.4;
+    border-left:2px solid transparent;
+  }
+  nav a:hover{background:#fff; color:var(--text)}
+  nav a.lvl2{padding-left:22px; font-size:12.5px; color:var(--faint)}
+  nav a.lvl2:hover{color:var(--muted)}
+  nav a.active{background:var(--blue-bg); color:var(--blue); border-left-color:var(--blue); font-weight:500}
+  nav .grp{font-size:11px; color:var(--faint); margin:14px 0 4px; padding-left:9px; letter-spacing:.5px}
+  nav .grp.today{color:var(--green); font-weight:600}
+  main{margin-left:278px; padding:0 clamp(24px,6vw,80px) 120px; max-width:1080px}
+  header.top{padding:52px 0 30px; border-bottom:1px solid var(--border); margin-bottom:12px}
+  header.top .kicker{font-size:12px; letter-spacing:1px; color:var(--green); font-weight:600; margin-bottom:10px}
+  header.top h1{font-size:34px; line-height:1.3; margin:0 0 12px; font-weight:600; letter-spacing:-.5px}
+  header.top .lead{font-size:16px; color:var(--muted); max-width:760px}
+  .meta{font-size:12.5px; color:var(--faint); margin-top:18px}
+  section{padding-top:36px; scroll-margin-top:24px}
+  h2{font-size:24px; margin:0 0 6px; font-weight:600; letter-spacing:-.3px; scroll-margin-top:24px}
+  h2 .num{color:var(--blue); font-variant-numeric:tabular-nums; margin-right:10px}
+  h2.hero .num{color:var(--green)}
+  h3{font-size:18px; margin:30px 0 8px; font-weight:600; scroll-margin-top:24px}
+  h4{font-size:15px; margin:22px 0 6px; font-weight:600; color:var(--text)}
+  p{margin:10px 0}
+  ul,ol{margin:10px 0; padding-left:24px}
+  li{margin:5px 0}
+  code{
+    font-family:"SF Mono",Consolas,"Liberation Mono",monospace; font-size:.88em;
+    background:var(--bg-code); padding:2px 6px; border-radius:4px; color:#7a2f2f;
+  }
+  pre{
+    background:var(--bg-code); border:1px solid var(--border); border-radius:var(--radius);
+    padding:14px 16px; overflow-x:auto; line-height:1.6; margin:14px 0;
+  }
+  pre code{background:none; padding:0; color:var(--text); font-size:12.5px}
+  .concl{
+    background:var(--blue-bg); border-left:3px solid var(--blue); border-radius:0 8px 8px 0;
+    padding:12px 16px; margin:14px 0 18px; color:#0C447C; font-size:14.5px;
+  }
+  .concl.green{background:var(--green-bg); border-left-color:var(--green); color:#085041}
+  .concl.amber{background:var(--amber-bg); border-left-color:var(--amber); color:#633806}
+  .note{
+    background:var(--bg-soft); border:1px solid var(--border); border-radius:8px;
+    padding:12px 16px; margin:14px 0; font-size:13.5px; color:var(--muted);
+  }
+  .note b{color:var(--text)}
+  table{width:100%; border-collapse:collapse; margin:16px 0; font-size:13.5px}
+  th,td{text-align:left; padding:9px 11px; border-bottom:1px solid var(--border); vertical-align:top}
+  th{background:var(--bg-soft); font-weight:600; color:var(--text); border-bottom:1px solid var(--border-strong)}
+  tr:hover td{background:#fcfbf9}
+  .tag{display:inline-block; font-size:11.5px; font-weight:600; padding:1px 8px; border-radius:20px; white-space:nowrap}
+  .t-red{background:var(--red-bg); color:var(--red)}
+  .t-amber{background:var(--amber-bg); color:var(--amber)}
+  .t-green{background:var(--green-bg); color:var(--green)}
+  .card{border:1px solid var(--border); border-radius:var(--radius); padding:16px 18px; margin:14px 0}
+  .card.red{border-left:3px solid var(--red-line)}
+  .card.amber{border-left:3px solid var(--amber-line)}
+  .card.green{border-left:3px solid var(--green-line)}
+  .card h4{margin-top:0}
+  .card p:last-child,.card ul:last-child{margin-bottom:0}
+  .src{font-size:11.5px; color:var(--faint); margin-top:6px}
+  .grid2{display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:14px; margin:16px 0}
+  .step{display:flex; gap:16px; border:1px solid var(--border); border-radius:var(--radius); padding:16px 18px; margin:12px 0}
+  .step .clock{
+    flex:0 0 78px; font-variant-numeric:tabular-nums; font-size:13px; font-weight:600;
+    color:var(--green); background:var(--green-bg); border-radius:7px; padding:5px 0; text-align:center; height:30px;
+  }
+  .step .body{flex:1; min-width:0}
+  .step .body h4{margin:2px 0 5px}
+  .step .body p{margin:5px 0}
+  .step .body ul{margin:6px 0}
+  .task{border:1px solid var(--border); border-radius:var(--radius); padding:18px 20px; margin:16px 0}
+  .task .th{display:flex; align-items:center; gap:12px; margin-bottom:10px}
+  .task .num{
+    width:30px;height:30px;flex:0 0 30px;border-radius:50%;background:var(--green-bg);
+    color:var(--green);display:flex;align-items:center;justify-content:center;font-weight:600;font-size:14px;
+  }
+  .task h3{margin:0; font-size:17px}
+  .task .dur{font-size:12.5px;color:var(--faint);margin-left:auto}
+  .kv{display:grid; grid-template-columns:88px 1fr; gap:4px 12px; font-size:13.5px; margin-top:10px}
+  .kv dt{color:var(--faint)}
+  .kv dd{margin:0}
+  .theor{display:grid; grid-template-columns:64px 1fr; gap:10px 14px; font-size:13.5px; margin:12px 0}
+  .theor .t{color:var(--amber); font-weight:600; font-variant-numeric:tabular-nums}
+  .divider{height:1px;background:var(--border);margin:8px 0}
+  a.ref{color:var(--blue); text-decoration:none; word-break:break-all}
+  a.ref:hover{text-decoration:underline}
+  .topbtn{
+    position:fixed; right:22px; bottom:22px; width:42px;height:42px;border-radius:50%;
+    background:#fff;border:1px solid var(--border-strong);color:var(--muted);cursor:pointer;
+    font-size:18px;box-shadow:0 2px 8px rgba(0,0,0,.05);display:none;
+  }
+  .topbtn:hover{color:var(--blue);border-color:var(--blue)}
+  @media (max-width:860px){
+    aside{position:static;width:100%;flex:auto;border-right:none;border-bottom:1px solid var(--border);height:auto}
+    main{margin-left:0;padding:0 20px 80px}
+    header.top{padding-top:32px}
+    .step{flex-direction:column; gap:8px}
+    .step .clock{flex:auto;width:78px}
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+<aside>
+  <h1>RL 与 AgentRL 学习手册</h1>
+  <div class="sub">干中学版 · 先动手，理论按需查</div>
+  <input id="search" class="search" type="text" placeholder="筛选目录关键词…" autocomplete="off">
+  <nav id="nav">
+    <div class="grp today">今天先读</div>
+    <a href="#s0" class="lvl1">怎么用这份手册</a>
+    <a href="#s1" class="lvl1">今天就能动手（核心）</a>
+    <div class="grp">理论：2 小时封顶</div>
+    <a href="#s2" class="lvl1">两小时理论速览</a>
+    <div class="grp">动手时按需查</div>
+    <a href="#s3" class="lvl1">该学什么，不该学什么</a>
+    <a href="#s3-1" class="lvl2">红档：别碰</a>
+    <a href="#s3-2" class="lvl2">黄档：了解即可</a>
+    <a href="#s3-3" class="lvl2">绿档：必须会</a>
+    <a href="#s4" class="lvl1">环境配置</a>
+    <a href="#s5" class="lvl1">数据与下载</a>
+    <div class="grp">接着往下做</div>
+    <a href="#s6" class="lvl1">干中学任务链</a>
+    <a href="#s7" class="lvl1">出问题查这里</a>
+    <div class="grp">附录</div>
+    <a href="#s8" class="lvl1">资源与来源</a>
+  </nav>
+</aside>
+
+<main>
+<header class="top">
+  <div class="kicker">干中学版 · 2026</div>
+  <h1>RL 与 AgentRL 学习手册</h1>
+  <p class="lead">先动手，再懂道理。今天就把第一个实验跑起来，理论只在卡住时回头查，两小时封顶。这份手册按顺序读第一章就能开工，后面都是查阅页。</p>
+  <div class="meta">整理于 2026-11-20 · 面向用小模型 + 标准小数据集 + 按时租算力学习的人 · 文中数字均标注来源与口径</div>
+</header>
+
+<!-- ============ 0 ============ -->
+<section id="s0">
+  <h2><span class="num">00</span>怎么用这份手册</h2>
+  <div class="concl green">核心策略是干中学。理论不是入场券，是地图。先花今天两小时把模型跑起来，看到曲线在动，再回头补你卡住的那一点道理。这样学的每一步都连着真实报错和真实结果，记得住。</div>
+
+  <p>这份手册按「什么时候用」排，不按「知识从哪来」排：</p>
+  <ul>
+    <li><b>现在就读第 01 节。</b>它把今天两小时排到了分钟，照着做就能看到第一条奖励曲线。不用先懂原理。</li>
+    <li><b>卡住了查第 04、05、07 节。</b>环境报错去第 04 节，数据问题去第 05 节，曲线不对去第 07 节。用到哪查到哪。</li>
+    <li><b>好奇了翻第 02 节。</b>两小时理论速览，只看与你手上实验有关的部分。别从头背到尾。</li>
+    <li><b>拿不准要不要学某项技术，看第 03 节。</b>红档别碰，黄档了解，绿档投入。</li>
+    <li><b>跑通之后按第 06 节往下做。</b>四个任务链，每个都产出一个具体结果。</li>
+  </ul>
+
+  <div class="note"><b>为什么这样安排：</b>强化学习这个概念密集、坑又多的领域，光看理论很难形成直觉。很多人把 PPO、GRPO 的推导看了好几遍，一上手还是不知道奖励函数怎么写、曲线为什么不涨。反过来，先跑出一个能动的实验，带着「为什么这条线这样走」的问题去看理论，一遍就懂。这不是偷懒，是更符合这个领域的学习顺序。</div>
+
+  <div class="note"><b>关于信息来源：</b>框架版本划分、软件版本要求有一手文档可查；算法谁更好是 2026 年还在争论的问题，手册给的是当前主流倾向，不当定论。凡是项目自报的分数和成本，都注明了是谁测的。</div>
+</section>
+
+<!-- ============ 1 ============ -->
+<section id="s1">
+  <h2 class="hero"><span class="num">01</span>今天就能动手（核心）</h2>
+  <div class="concl green">目标只有一个：今天之内看到奖励曲线往上走。不需要懂原理，不需要写算法，照着复制命令就行。总耗时约两小时，加一次模型下载的时间。</div>
+
+  <p>下面按时间块排好。每一块都有明确的「做完标志」，做完一块再进下一块。</p>
+
+  <div class="step">
+    <div class="clock">0–20 分</div>
+    <div class="body">
+      <h4>开一张卡，选好镜像</h4>
+      <p>去 AutoDL 开一台单卡 <b>RTX 4090（24G）</b>，按小时计费，约 ¥1.88/小时。镜像选 PyTorch 的现成环境（Python 3.10 以上、CUDA 12.1 以上），别自己从零装。开机后打开终端。</p>
+      <p><b>做完标志：</b>终端里 <code>nvidia-smi</code> 能看到一张 4090，显存 24G 基本空着。</p>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="clock">20–40 分</div>
+    <div class="body">
+      <h4>设镜像源，装库</h4>
+      <p>国内直连 Hugging Face 很慢，先设镜像。然后装训练库，版本钉死，避免大版本之间接口变了。</p>
+      <pre><code>export HF_ENDPOINT=https://hf-mirror.com
+pip install -U "huggingface_hub[cli]"
+pip install "trl==1.8.0" "transformers" "peft" "datasets"</code></pre>
+      <p><b>做完标志：</b><code>python -c "import trl; print(trl.__version__)"</code> 能打出版本号。</p>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="clock">40–60 分</div>
+    <div class="body">
+      <h4>下数据和模型</h4>
+      <p>数据用 GSM8K（小学数学题，答案能自动判分），模型用 Qwen2.5-0.5B-Instruct（小，单卡够跑）。</p>
+      <pre><code>hf download --repo-type dataset openai/gsm8k --local-dir ./data/gsm8k
+hf download Qwen/Qwen2.5-0.5B-Instruct --local-dir ./models/qwen05</code></pre>
+      <p>模型权重走 Hugging Face 镜像就行。如果慢，Qwen 是国产模型，去魔搭（ModelScope）下更快。</p>
+      <p><b>做完标志：</b><code>./data/gsm8k</code> 和 <code>./models/qwen05</code> 两个目录里有文件了。</p>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="clock">60–90 分</div>
+    <div class="body">
+      <h4>用现成命令跑起来</h4>
+      <p>先用命令行版本，不写代码。先用官方自带的小数据集确认链路通，再换你自己的数据。</p>
+      <pre><code># 先用官方数据确认能跑
+trl grpo \
+  --model_name_or_path Qwen/Qwen2.5-0.5B-Instruct \
+  --dataset_name trl-lib/DeepMath-103K \
+  --num_generations 8
+
+# 通了之后换成 GSM8K：把上面的 dataset_name 换成
+#   --dataset_name openai/gsm8k</code></pre>
+      <div class="note" style="margin:8px 0"><b>两个参数先记住：</b><code>num_generations</code> 是同一道题采几条回答，先用 8；显存不够就先把 batch size 调小、开梯度检查点。报错就去第 07 节找对应症状。</div>
+      <p><b>做完标志：</b>终端开始滚动打印 step 和 reward，没有报错退出。</p>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="clock">90–120 分</div>
+    <div class="body">
+      <h4>看曲线，改一处，再跑</h4>
+      <p>训练时盯五个量：<b>奖励</b>是不是在涨、<b>回答长度</b>是不是暴涨、<b>熵</b>是不是掉到接近零、<b>KL</b> 是不是飘走、<b>零梯度批次占比</b>是不是很高。装一个 swanlab 或 wandb 能看到图。</p>
+      <p>然后只改一处再跑一次。比如把 <code>num_generations</code> 从 8 改成 4，看曲线有什么变化。或者换一批更简单的题，看奖励是不是涨得更快。</p>
+      <p><b>做完标志：</b>你能说出「改了这个参数，曲线变成这样」。这一句就是今天的收获，比背十个公式都值。</p>
+    </div>
+  </div>
+
+  <div class="concl green">今天结束时你手里应该有：一条会动的奖励曲线、一份改过参数的对照记录、一串具体报错和解决办法。带着这些问题去读第 02 节，两小时足够把用到的道理串起来。</div>
+
+  <div class="note"><b>一个实际提醒：</b>0.5B 的模型只够跑通流程，别指望它突然变聪明。TinyZero 的实验里，0.5B 只会猜一个答案就停，从 1.5B 起才看得到自我检查、反复搜索的行为。今天的目标是「链路通、曲线动」，不是「模型变强」。想看后者，等流程熟了再换 1.5B。</div>
+</section>
+
+<!-- ============ 2 ============ -->
+<section id="s2">
+  <h2><span class="num">02</span>两小时理论速览</h2>
+  <div class="concl amber">这一节总共两小时，且不是动手前的门槛。建议在今天实验跑着的时候读，或者卡住了再翻。每个小块都标了时间，只看你用得上的。</div>
+
+  <p>读法：每小块先看「你会在代码里看到什么」，再看它为什么。对不上你实验的，直接跳过。</p>
+
+  <div class="theor">
+    <div class="t">15 分</div>
+    <div>
+      <h4>强化学习在做什么</h4>
+      <p>语言模型每生成一个词，都是按概率挑的。强化学习的想法很直接：一条回答得分高，就把它里面每个词的生成概率往上调；得分低就往下调。所有算法都在解决同一个问题：怎么让这个调整别太抖。你会在代码里看到 <code>reward</code> 和 <code>loss</code>，前者是打分，后者是调整量。</p>
+    </div>
+  </div>
+
+  <div class="theor">
+    <div class="t">25 分</div>
+    <div>
+      <h4>PPO 和 GRPO 差在哪</h4>
+      <p>早期 PPO 养一个「评委模型」给每一步打分，还要同时装载四个模型，很占显存。GRPO 把评委删了：同一道题采样一组回答，用它们的平均分当参照，比平均分高的给正分，低的给负分。显存省一半，而且天生适合答案能判对错的题。你会在代码里看到 <code>num_generations</code>（一组几条）和优势值计算，那就是这一步。</p>
+    </div>
+  </div>
+
+  <div class="theor">
+    <div class="t">20 分</div>
+    <div>
+      <h4>原版 GRPO 的毛病和 DAPO 的补丁</h4>
+      <p>原版 GRPO 有四个已知问题：回答越来越长却没更准、回答越来越雷同、偏离初始模型太远、全对全错的题白算。DAPO 用四处改动解决它们：放宽概率上限保住探索、丢掉全对全错的题、按词统一算损失、给超长回答软惩罚。你不用记公式，只要知道 TRL 现在默认就用 DAPO 这套，所以你今天跑的其实已经是补丁版。</p>
+    </div>
+  </div>
+
+  <div class="theor">
+    <div class="t">20 分</div>
+    <div>
+      <h4>奖励函数怎么写</h4>
+      <p>这是最影响结果的地方。两条规矩：一是别只给对错，小模型在难题上常常所有回答都错，纯对错奖励让所有样本一个分，学不动；加一条格式奖励，比如要求答案放在指定标签里，就能拉出差距。二是奖励里能被钻的空子都会被钻，输出超长、只满足格式、猜数字，几千次采样内模型全试得出来。你会在代码里看到 <code>reward_funcs</code>，今天先照抄，任务 2 再自己改。</p>
+    </div>
+  </div>
+
+  <div class="theor">
+    <div class="t">20 分</div>
+    <div>
+      <h4>怎么看曲线</h4>
+      <p>奖励在涨通常是好事，但不代表模型真变强了。要同时看：回答长度有没有失控、熵有没有塌到零（回答全变一样）、零梯度批次占比是不是过半（一半的算力白花了）、单独留出的测试题上有没有涨。第 07 节列了每个症状和对应办法，边看边查。</p>
+    </div>
+  </div>
+
+  <div class="theor">
+    <div class="t">20 分</div>
+    <div>
+      <h4>哪些东西别学</h4>
+      <p>快速扫一遍第 03 节的红档。记住一句判断标准：围绕旧那套四模型流水线设计的技术，权重都在下降；围绕现在这套精简流程的，才是主线。详细的留着以后查。</p>
+    </div>
+  </div>
+
+  <div class="note"><b>没看懂就对了。</b>两小时的目标是建立一张地图，知道每块大概在哪、叫什么、和你手上的实验有什么关系。真正的理解来自任务链里一次次改参数、看变化。想深入时，第 08 节列了书和论文，按需取用。</div>
+</section>
+
+<!-- ============ 3 ============ -->
+<section id="s3">
+  <h2><span class="num">03</span>该学什么，不该学什么</h2>
+  <div class="concl">拿不准某项技术值不值得投入时来这一节查。判断标准只有一条：它是为旧的那套四模型流水线设计的，还是为现在这套精简流程设计的。前者权重下降，后者是主线。</div>
+
+  <h3 id="s3-1"><span class="tag t-red">红档</span> 别碰，投入就是浪费</h3>
+  <table>
+    <thead><tr><th style="width:30%">技术 / 做法</th><th>为什么不值得</th><th>该做什么替代</th></tr></thead>
+    <tbody>
+      <tr><td><b>从零搭四模型 PPO 流水线</b><br>独立奖励模型加价值网络</td><td>显存翻倍、训练不稳、奖励模型会漂移、人工标注没法扩展到推理任务。DeepSpeed-Chat 式脚本流水线是旧世界产物，2026 年基本没有生态。</td><td>直接学 GRPO 加可验证奖励。PPO 的概念要懂，完整实现可以跳过。</td></tr>
+      <tr><td><b>ORPO / CPO / BCO / Nash-MD 的细节</b></td><td>TRL v1.0 起把它们移进了实验命名空间，接口随时可能变。BCO、CPO 已在 2026 年初被标记弃用后移除。</td><td>DPO 家族看 SimPO、KTO、IPO 就够。</td></tr>
+      <tr><td><b>单独训一个聊天用的奖励模型</b></td><td>DPO 直接从偏好对学，不需要独立奖励模型；这类模型现在主要作为在线训练内部的打分器存在。</td><td>有程序能判对错的题用 GRPO，其他用 DPO。</td></tr>
+      <tr><td><b>经典连续控制那套算法</b><br>DQN / DDPG / TD3 / SAC，配 Atari、MuJoCo</td><td>那是机器人和游戏的路子，和大模型后训练基本无关。David Silver 课程、Sutton 教材里占了很大篇幅，是入门阶段最大的时间陷阱。</td><td>只学通用概念：怎么把问题写成决策过程、策略梯度、优势值。算法直接跳到 PPO 和 GRPO。</td></tr>
+      <tr><td><b>把 RLlib / CleanRL 当主力框架</b></td><td>通用强化学习库不适合作大模型可验证奖励训练的主力。RLlib 只在已有 Ray 集群时才有意义。</td><td>入门用 TRL，要规模化用 verl。</td></tr>
+      <tr><td><b>把原版 GRPO 当最终方案</b></td><td>原版有四个已知失败模式。TRL 到 2026 年 8 月已把默认损失改成 DAPO 版，文档明说原版因长度偏差不推荐。</td><td>用带 DAPO 补丁的 GRPO，TRL 里已是默认。</td></tr>
+      <tr><td><b>照抄旧安装教程</b></td><td>网上大量教程还停在旧命令那套，而最新版要求已经变了。版本不匹配是上手阶段最耗时的坑。</td><td>用官方镜像，对着你实际装的版本号文档核对。见第 04 节。</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="s3-2"><span class="tag t-amber">黄档</span> 了解即可，别深入</h3>
+  <ul>
+    <li><b>PPO 的实现</b>：概念要懂，从零写完整训练循环可以跳过。只有当你确实有可信奖励模型、需要逐词精细算功劳时，PPO 才是对的选择。</li>
+    <li><b>过程奖励模型</b>：知道它给推理过程逐步打分、标注贵、简单结果奖励在不少实验里反而更好就行。它主要用在长轨迹和搜索场景。</li>
+    <li><b>GSPO / CISPO / GMPO 这些补丁</b>：知道各自解决什么问题。在稠密模型加单机实验里差别很小，主要价值在混合专家模型和异步场景。</li>
+    <li><b>DPO 变体全家桶</b>：看 SimPO、KTO、IPO 三个思路就够，不必逐个复现。</li>
+    <li><b>异步训练框架</b>：AReaL、SkyRL 这类知道存在、解决什么问题就行，等单轮跑通再说。</li>
+    <li><b>经典强化学习课里的机器人章节</b>：基于模型的、元学习、分层、机器人仿真迁移，跟大模型后训练关系很小，按需跳过。</li>
+  </ul>
+
+  <h3 id="s3-3"><span class="tag t-green">绿档</span> 必须会，不会过时</h3>
+  <div class="grid2">
+    <div class="card green"><h4>几个核心直觉</h4><p>KL 约束在防什么、优势值在衡量什么、为什么要限制一次更新的幅度。概念在 PPO、GRPO、DAPO 里一脉相承。</p></div>
+    <div class="card green"><h4>监督微调的数据整理</h4><p>前沿已经从改算法转向挑数据。数据质量、格式设计，比换算法更能决定结果。</p></div>
+    <div class="card green"><h4>奖励设计与查错</h4><p>识别奖励被钻空子、熵坍缩、优势值塌掉。这比记住某个算法重要。</p></div>
+    <div class="card green"><h4>先搭监控再开跑</h4><p>奖励、熵、KL、零梯度批次占比、独立测试题分数。跑飞的训练不会自己恢复，提前写死熔断条件。</p></div>
+  </div>
+
+  <div class="card amber">
+    <h4>两个特别容易信错的旧说法</h4>
+    <p><b>「没有评委模型就是最优」</b>不成立。2026 年 11 月 Scale AI 与卡内基梅隆做了 1200 多次受控训练、约 2.1 万张 H100 小时，结论是谁都不绝对占优，胜负取决于单步采样量、对评委的依赖程度、任务链条长度。VAPO、SAO 这些把评委请回来的方法在数学和代码任务上又反超了 GRPO。</p>
+    <p><b>「强化学习能教会模型新东西」</b>也不对。它只放大模型已经偶尔能做到的事。如果采样很多次一次都答不对，梯度就是零，训练必然空转。很多「小模型显著提升」的论文只在 Qwen 系成立，有研究指出 Qwen 在部分基准上可能存在数据污染，换个模型用同样方法效果为零。选模型和选算法一样重要。</p>
+    <p class="src">来源：Scale AI 与 CMU 论文（2026-11-10）；关于 Qwen 基准污染的分析（2026）。后者仍在争论中。</p>
+  </div>
+</section>
+
+<!-- ============ 4 ============ -->
+<section id="s4">
+  <h2><span class="num">04</span>环境配置（动手时查）</h2>
+  <div class="concl">今天照第 01 节走就够了。这一节是你遇到环境问题时的查阅页：版本要配对的记这里，装不上的也看这里。</div>
+
+  <h3>算力怎么选</h3>
+  <table>
+    <thead><tr><th>用途</th><th>卡</th><th>公开报价</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>跑通流程、手写算法</td><td>RTX 4090 24G</td><td>约 ¥1.88/小时</td><td>性价比拐点，今天就用它</td></tr>
+      <tr><td>更省钱</td><td>RTX 3090 24G</td><td>约 ¥1.32/小时</td><td>老卡，慢一些，显存够</td></tr>
+      <tr><td>要更大显存</td><td>RTX 5090 32G</td><td>约 ¥2.78/小时</td><td>新卡，先看框架支不支持</td></tr>
+      <tr><td>复现论文、多卡</td><td>A800 80G</td><td>约 ¥5.59/小时</td><td>八卡以上再考虑</td></tr>
+    </tbody>
+  </table>
+  <p class="src">来源：AutoDL 官网公开报价，2026 年查询。海外参考：RunPod 的 4090 约 $0.74/小时、A100 80G 约 $1.59–2.09/小时、H100 约 $2.89–4.39/小时；Vast.ai 更便宜但不稳。按小时租，先花几十块试跑通再决定用多久。</p>
+
+  <h3>TRL 的几个默认值要知道</h3>
+  <p>TRL 是 Hugging Face 生态里的后训练库，接口最薄，入门阶段够用。稳定层的训练器有 SFT、DPO、Reward、RLOO、GRPO 五种，实验命名空间里的先别碰。</p>
+  <ul>
+    <li>损失类型默认已是 DAPO 版，原版 GRPO 因长度偏差不推荐。</li>
+    <li>配可验证奖励时，参考模型相关参数设 0 就行，能省一份显存。</li>
+    <li>非对称裁剪和掩码截断回答这两项默认没开，要手动开，否则被截断的回答还留在损失里。</li>
+    <li>生成批次大小必须能被组大小整除，不然组会被拆开，这是最常见的报错来源。</li>
+    <li>大版本之间接口不兼容，把版本号钉在需求文件里。</li>
+  </ul>
+
+  <h3>要用 verl 时（规模化再上）</h3>
+  <p>verl 是当前大规模训练的事实标准，多轮智能体尤其如此。但它依赖重、耦合紧。版本要求变化极快，动手前一定对着你装的那个版本号的官方文档核对，不要看二手博客。</p>
+  <table>
+    <thead><tr><th>版本线</th><th>Python</th><th>CUDA</th><th>vLLM</th><th>装法</th></tr></thead>
+    <tbody>
+      <tr><td>v0.4.x（旧）</td><td>≥3.9</td><td>≥12.1</td><td>0.8.3+</td><td>pip</td></tr>
+      <tr><td>v0.5.x（过渡）</td><td>≥3.9</td><td>≥12.1</td><td>0.8.3–0.9.1</td><td>pip 或镜像</td></tr>
+      <tr><td>最新版（0.7 时代）</td><td>≥3.10</td><td>≥12.8</td><td>0.18.0+</td><td>uv 工作流</td></tr>
+    </tbody>
+  </table>
+  <p class="src">来源：verl 官方安装文档。官方明确写了旧版 vLLM 已无法配合最新版 verl。</p>
+  <pre><code># 省事做法：直接用官方镜像，别自己拼版本
+docker pull verlai/verl:app-verl0.5-vllm0.9.1-mcore0.12.2-te2.2
+docker run -it --gpus all --shm-size="10g" \
+  -v $(pwd):/workspace -p 8265:8265 \
+  verlai/verl:app-verl0.5-vllm0.9.1-mcore0.12.2-te2.2 bash</code></pre>
+
+  <h3>手动安装最容易翻车的四处</h3>
+  <ol>
+    <li><b>torch 要指定 CUDA 版本的源</b>，否则可能装成 CPU 版。<code>pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cu126</code></li>
+    <li><b>vLLM 会强行降级 torch</b>。先装好指定版本的 torch，再装 vLLM，就不会被降级。</li>
+    <li><b>FlashAttention 能跳就跳</b>。源码编译要半小时以上，还要求版本完全一致，是新手最大的卡点。多数框架把它列为可选。真要装就下预编译包。</li>
+    <li><b>装完清缓存</b>。失败的残留包会一直占系统盘。<code>pip cache purge &amp;&amp; conda clean --all -y</code></li>
+  </ol>
+
+  <h3>国内网络配置</h3>
+  <pre><code>export HF_ENDPOINT=https://hf-mirror.com   # 一次配置，全工具链生效
+export HF_HUB_DISABLE_XET=1                # 报 xet token 错误时加上
+
+# Qwen、DeepSeek、GLM 这类国产模型，走魔搭更快
+pip install modelscope
+modelscope download --model Qwen/Qwen2.5-0.5B-Instruct
+
+# AutoDL 机器上可开学术加速，用完关掉
+source /etc/network_turbo
+unset http_proxy &amp;&amp; unset https_proxy</code></pre>
+  <p>镜像有几小时到一天的同步延迟，刚发布的仓库要直连。开跑前用 <code>nvidia-smi</code> 和一句 Python 确认 <code>torch.cuda.is_available()</code> 是 True，别等训练到一半才发现没用上显卡。</p>
+</section>
+
+<!-- ============ 5 ============ -->
+<section id="s5">
+  <h2><span class="num">05</span>数据与下载（动手时查）</h2>
+  <div class="concl">今天只用 GSM8K。等流程熟了再换更难的集。记住两点：原始数据要转成框架要的格式；GSM8K 已被广泛认为存在于预训练数据里，只能用来验证流程，不能拿来宣称模型变强。</div>
+
+  <h3>数据集清单（按难度）</h3>
+  <table>
+    <thead><tr><th>数据集</th><th>HF 路径</th><th>规模 / 许可</th><th>什么时候用</th></tr></thead>
+    <tbody>
+      <tr><td><b>GSM8K</b></td><td><code>openai/gsm8k</code>（main）</td><td>train 7,473 / test 1,319；MIT，无门槛</td><td>今天就用它，答案在 <code>####</code> 后，判分便宜</td></tr>
+      <tr><td><b>Countdown</b></td><td><code>Jiayi-Pan/Countdown-Tasks-3to4</code></td><td>可程序生成</td><td>凑数字游戏，0.5B 也能跑通</td></tr>
+      <tr><td><b>MATH / MATH-500</b></td><td><code>EleutherAI/hendrycks_math</code> / <code>HuggingFaceH4/MATH-500</code></td><td>竞赛级 / 500 题</td><td>难度上台阶，或用来做独立测试题</td></tr>
+      <tr><td><b>DAPO-Math-17k</b></td><td><code>BytedTsinghua-SIA/DAPO-Math-17k</code></td><td>Apache-2.0</td><td>轨迹长，GSM8K 跑通后再用</td></tr>
+      <tr><td><b>OpenR1-Math-220k</b></td><td><code>open-r1/OpenR1-Math-220k</code></td><td>许多新数据集的来源</td><td>进阶</td></tr>
+      <tr><td><b>UltraFeedback</b></td><td><code>trl-lib/ultrafeedback_binarized</code></td><td>偏好对数据</td><td>走 DPO 路线时用</td></tr>
+      <tr><td><b>MBPP / HumanEval</b></td><td>各 HF 仓库</td><td>974 / 164</td><td>代码方向，奖励是单元测试通过率</td></tr>
+    </tbody>
+  </table>
+  <p class="src">来源：各数据集 HF data card。GSM8K 修订版 <code>740312add88f</code>，最近更新 2026-03-23，月下载约 120 万。存过旧副本的话建议重新下。</p>
+
+  <h3>下载命令</h3>
+  <pre><code>export HF_ENDPOINT=https://hf-mirror.com
+
+hf download --repo-type dataset openai/gsm8k --local-dir ./data/gsm8k
+
+# 或直接用 datasets 库转成 parquet
+python3 -c "
+from datasets import load_dataset
+ds = load_dataset('openai/gsm8k', 'main')
+ds['train'].to_parquet('data/gsm8k/train.parquet')
+ds['test'].to_parquet('data/gsm8k/test.parquet')
+"</code></pre>
+
+  <h3>数据要转成框架认的格式</h3>
+  <p>verl 这类框架不读原始 JSON，要 parquet 加固定字段。GSM8K 转完大概这样：</p>
+  <pre><code>{
+  "question": "...",
+  "prompt": [{"role": "user", "content": "... 请逐步思考，把最终答案放在 #### 之后"}],
+  "reward_model": {"style": "rule", "ground_truth": "72"},
+  "ability": "math"
+}</code></pre>
+  <p>三个字段是刚需：带指令的提问 <code>prompt</code>、抽出来的纯答案 <code>ground_truth</code>、任务类型 <code>ability</code>。<b>奖励一直是 0，十有八九是提问模板和判分规则没对上</b>，这是上手第一大坑。</p>
+
+  <h3>今天怎么配数据</h3>
+  <ul>
+    <li>训练用 GSM8K 训练集随机取 1,000 条，<b>务必打乱</b>。不打乱时前段偏难或偏易，奖励曲线会显得过于乐观。</li>
+    <li>另外单独留出 200 条当测试题，训练时不用，每 50 到 100 步测一次。</li>
+    <li>奖励先用「九成对错加一分格式」，正确性靠提取 <code>####</code> 后的数字比对，格式检查要求的标签。</li>
+    <li>想判断能力是不是真涨了，用 MATH-500、AMC23 这些独立测试集，别用 GSM8K 的绝对分数下结论。</li>
+  </ul>
+</section>
+
+<!-- ============ 6 ============ -->
+<section id="s6">
+  <h2><span class="num">06</span>干中学任务链</h2>
+  <div class="concl green">从今天开始，四个任务串起来。每个任务都以「做出一个东西」结束，不是以「看完一章」结束。理论只在任务卡住时回头查。</div>
+
+  <div class="task">
+    <div class="th"><div class="num">1</div><h3>让它跑起来</h3><span class="dur">今天</span></div>
+    <p>就是第 01 节。做完标志：一条会动的奖励曲线，一份改过参数的对照记录。</p>
+    <dl class="kv">
+      <dt>会遇到</dt><dd>装不上库、显存不够、奖励一直是 0、曲线不动。都去第 07 节查。</dd>
+      <dt>回头查</dt><dd>第 02 节的前三块：强化学习在做什么、GRPO 和 PPO 的差别、奖励怎么写。</dd>
+    </dl>
+  </div>
+
+  <div class="task">
+    <div class="th"><div class="num">2</div><h3>改着玩，看反应</h3><span class="dur">第 2–3 天</span></div>
+    <p>目标是把「参数怎么影响训练」变成你自己的经验。每次只改一处，跑完记下来。</p>
+    <dl class="kv">
+      <dt>改什么</dt><dd>组大小从 8 改成 4 或 16；奖励里对错和格式的比例；换成更简单的题；换一个模型（比如深求的 1.5B 小模型）。</dd>
+      <dt>看什么</dt><dd>曲线涨得快慢、零梯度批次占比、回答长度、独立测试题分数。</dd>
+      <dt>产出</dt><dd>一张对照表：改了什么、曲线变成什么样、你的判断。这就是你自己的第一份实验记录。</dd>
+    </dl>
+  </div>
+
+  <div class="task">
+    <div class="th"><div class="num">3</div><h3>拆开，自己写一遍</h3><span class="dur">第 2 周</span></div>
+    <p>用现成库跑熟了，再拆开看里面是什么。这一步才真正把技术学到手。</p>
+    <dl class="kv">
+      <dt>写什么</dt><dd>组内优势值、裁剪损失、KL 约束这三个核心部件。不用写成完整框架，能在小模型上跑通就行。</dd>
+      <dt>照着谁写</dt><dd>nanozero-jax（单文件实现，16G 卡可跑）；rl-at-home（约 1,400 行，好读）。它们为省显存做的优化很值得看。</dd>
+      <dt>产出</dt><dd>一份自己写的、能跑出奖励上升的实现。能说清每一行在干什么。</dd>
+    </dl>
+  </div>
+
+  <div class="task">
+    <div class="th"><div class="num">4</div><h3>走向多轮和工具</h3><span class="dur">第 3–4 周</span></div>
+    <p>前面都是一问一答。智能体强化学习多的是环境交互、多轮决策、调用工具，这是当前前沿。</p>
+    <dl class="kv">
+      <dt>学什么</dt><dd>多轮生成、工具调用、环境给的奖励、只在新生成内容上算损失、长链条里怎么分配功劳。</dd>
+      <dt>用什么</dt><dd>MiniMind（中文项目，从预训练到多轮智能体全覆盖，纯 PyTorch）；Hugging Face 的 smol course。</dd>
+      <dt>认知</dt><dd>一问一答那套假设「一条回答里每个词分同样的功劳」，在多轮场景最先失效。这也是前沿从 TRL 转向 verl、SkyRL 这些框架的原因。</dd>
+      <dt>产出</dt><dd>跑通一个带工具调用的多轮任务，能说清它和一问一答的差别在哪。</dd>
+    </dl>
+  </div>
+</section>
+
+<!-- ============ 7 ============ -->
+<section id="s7">
+  <h2><span class="num">07</span>出问题查这里</h2>
+  <div class="concl">训练跑飞不会自己恢复。提前写死熔断条件，比如「KL 连续 20 步超过 2 就杀掉」「熵接近零持续 10 步就杀掉」，省下的是真金白银的算力。</div>
+  <table>
+    <thead><tr><th style="width:20%">症状</th><th>可能原因</th><th>怎么办</th></tr></thead>
+    <tbody>
+      <tr><td>奖励一直是 0</td><td>提问模板和判分规则没对上；题太难，一次都答不对</td><td>先查纯答案字段抽得对不对；多采样几次看有没有一次答对，全错就换简单题或先做监督微调</td></tr>
+      <tr><td>零梯度批次占比升高</td><td>一组里全对或全错，优势为零，这批白算了（难题上能从三分之一升到一半）</td><td>开动态采样丢掉这些组；调大组大小；先筛掉太难太易的题</td></tr>
+      <tr><td>回答越来越长但正确率不涨</td><td>长度偏差，错误答案因为长反而不被充分惩罚</td><td>用 DAPO 的损失归一化；开超长软惩罚</td></tr>
+      <tr><td>熵坍缩，回答越来越雷同</td><td>对称裁剪压住了低概率但有价值的探索词</td><td>开提高裁剪上界那个选项；采样温度别太低</td></tr>
+      <tr><td>KL 持续漂移</td><td>策略偏离初始模型太远；或长链训练本来就需要大幅偏离</td><td>检查参考模型相关设置；长链场景可参考 DAPO 去掉 KL 的做法，但要配好其他稳定手段</td></tr>
+      <tr><td>奖励涨但独立测试题不涨</td><td>奖励被钻空子；数据顺序造成乐观偏差</td><td>分看格式合格率和解题正确率两条线；用打乱数据的对照；换独立测试集</td></tr>
+      <tr><td>模型学会刷部分分</td><td>奖励里有能钻的空子，且用了没有裁剪兜底的方法</td><td>把 KL 系数当第一个旋钮来调；检查奖励函数哪里能刷</td></tr>
+      <tr><td>混合专家模型训练抖动</td><td>按词算的比值在专家切换时噪声极大</td><td>用序列级比值的方法，并打开路由回放</td></tr>
+      <tr><td>磁盘写满 / 进程崩</td><td>安装残留包占空间；共享内存默认太小</td><td>清 pip 和 conda 缓存；容器加共享内存；显存不足优先用小模型加低秩适配</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ============ 8 ============ -->
+<section id="s8">
+  <h2><span class="num">08</span>资源与来源</h2>
+  <div class="concl">任务卡住、想深入某一块时再来这里。不要一上来就把这些全看了。</div>
+
+  <h3>遇到具体问题时</h3>
+  <ul>
+    <li>TRL 文档与 GRPO Trainer：<a class="ref" href="https://huggingface.co/docs/trl/">https://huggingface.co/docs/trl/</a></li>
+    <li>verl 安装文档（记得切到你的版本号）：<a class="ref" href="https://verl.readthedocs.io/en/latest/start/install.html">https://verl.readthedocs.io/en/latest/start/install.html</a></li>
+    <li>HF 国内镜像用法：<a class="ref" href="http://hf-mirror.com/">http://hf-mirror.com/</a></li>
+  </ul>
+
+  <h3>想系统补理论时</h3>
+  <ul>
+    <li><b>The RLHF Book</b>（Nathan Lambert，免费在线，2026 持续更新）：覆盖偏好数据、奖励建模、策略梯度、可验证奖励、评估。</li>
+    <li><b>Reinforcement Learning for LLM Post-Training: A Survey</b>：把预训练、监督微调、对齐、可验证奖励统一到一个框架里，按页算信息密度最高。</li>
+    <li><b>Stanford CS224R</b>（DPO 作者之一主讲）：默认项目规格很值得照着做，Qwen 加 Countdown，明确禁止用高层训练器。</li>
+    <li><b>Hugging Face smol course</b>：围绕小模型设计，单元覆盖微调、评测、偏好对齐、强化学习。</li>
+    <li>David Silver 课程和 Spinning Up：只补你卡住的那个概念，别从头看完。</li>
+  </ul>
+
+  <h3>想复现项目时</h3>
+  <ul>
+    <li>nanozero-jax：<a class="ref" href="https://github.com/EleutherAI/nanozero-jax">github.com/EleutherAI/nanozero-jax</a>（手写 GRPO 第一份教材）</li>
+    <li>rl-at-home：<a class="ref" href="https://github.com/gauravjain14/rl-at-home">github.com/gauravjain14/rl-at-home</a>（好读的小栈）</li>
+    <li>TinyZero：<a class="ref" href="https://github.com/Jiayi-Pan/TinyZero">github.com/Jiayi-Pan/TinyZero</a>（看结论，仓库已不活跃维护）</li>
+    <li>MiniMind：<a class="ref" href="https://github.com/jingyaogong/minimind">github.com/jingyaogong/minimind</a>（中文生态，含多轮）</li>
+  </ul>
+
+  <h3>判断依据的边界</h3>
+  <ul>
+    <li><b>有一手来源的</b>：框架版本划分、软件版本要求、数据集规模与许可。可直接核对。</li>
+    <li><b>来自 2026 年工程综述的</b>：多数「某项技术过时」的判断。反映主流倾向，不是官方定论。</li>
+    <li><b>活跃争议区</b>：评委模型要不要留、组大小该多大。目前最系统的实验是 Scale AI 与 CMU 那篇，结论是没有普适赢家。</li>
+    <li><b>自报数据</b>：TinyZero 的 30 美元、rl-at-home 的分数提升、DAPO 的 AIME 分数、各框架加速倍数。引用时都注明是谁测的。</li>
+  </ul>
+
+  <div class="note" style="margin-top:28px">这份手册基于 2026 年 11 月的公开资料。领域变化很快，尤其框架版本和默认参数。每隔一段时间回来核对一次，发现结论变了就更新，别让手册本身变成过时的那一个。</div>
+</section>
+
+</main>
+</div>
+
+<button class="topbtn" id="topbtn" title="回到顶部">↑</button>
+
+<script>
+(function(){
+  var search = document.getElementById('search');
+  var links = Array.prototype.slice.call(document.querySelectorAll('#nav a'));
+  search.addEventListener('input', function(){
+    var q = search.value.trim().toLowerCase();
+    links.forEach(function(a){
+      var txt = (a.textContent || '').toLowerCase();
+      a.style.display = (!q || txt.indexOf(q) !== -1) ? '' : 'none';
+    });
+  });
+
+  var sections = Array.prototype.slice.call(document.querySelectorAll('section[id]'));
+  var byId = {};
+  links.forEach(function(a){
+    var id = a.getAttribute('href').slice(1);
+    (byId[id] = byId[id] || []).push(a);
+  });
+  if ('IntersectionObserver' in window){
+    var obs = new IntersectionObserver(function(entries){
+      entries.forEach(function(e){
+        if (e.isIntersecting){
+          links.forEach(function(a){a.classList.remove('active')});
+          (byId[e.target.id] || []).forEach(function(a){a.classList.add('active')});
+        }
+      });
+    }, {rootMargin:'-10% 0px -80% 0px', threshold:0});
+    sections.forEach(function(s){obs.observe(s)});
+  }
+
+  var btn = document.getElementById('topbtn');
+  window.addEventListener('scroll', function(){
+    btn.style.display = window.scrollY > 500 ? 'block' : 'none';
+  });
+  btn.addEventListener('click', function(){window.scrollTo({top:0, behavior:'smooth'})});
+})();
+</script>
+</body>
+</html>
