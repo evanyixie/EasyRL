@@ -17,6 +17,7 @@ import os
 import sys
 import random
 import re
+import math
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -51,7 +52,7 @@ def load_eval(path: str, limit: int):
 
 
 def majority(values):
-    values = [v for v in values if v is not None]
+    # Invalid answers count as a vote category; ties use first occurrence.
     if not values:
         return None
     counts = {}
@@ -62,6 +63,8 @@ def majority(values):
 
 def main():
     args = parse_args()
+    if not math.isfinite(args.temperature) or args.temperature <= 0:
+        raise SystemExit("temperature 必须是正有限数")
     if min(args.samples, args.batch_size, args.max_new_tokens) < 1 or args.limit < 0:
         raise SystemExit("samples/batch-size/max-new-tokens 必须为正，limit 不能为负")
     try:
@@ -125,7 +128,8 @@ def main():
             total_len += sum(len(c) for c in comps) / len(comps)
             results.append(
                 {
-                    "question": row["prompt"][-1]["content"][:200],
+                    "question": row["prompt"][-1]["content"],
+                    "prompt": row["prompt"],
                     "ground_truth": row.get("ground_truth"),
                     "pred": pred,
                     "correct": ok,

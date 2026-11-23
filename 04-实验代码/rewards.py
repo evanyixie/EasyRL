@@ -14,6 +14,7 @@ TRL 的接口约定：
 from __future__ import annotations
 
 import re
+import math
 
 # 模型自己写的答案标记
 HASH_RE = re.compile(r"####\s*([-+]?\$?[\d,]*\.?\d+)")
@@ -28,7 +29,8 @@ def _to_float(text: str | None) -> float | None:
     if not s:
         return None
     try:
-        return float(s)
+        value = float(s)
+        return value if math.isfinite(value) else None
     except ValueError:
         return None
 
@@ -84,6 +86,8 @@ def accuracy_reward(completions, ground_truth=None, **kwargs):
     """对错奖励：答对 1.0，答错 0.0。"""
     if ground_truth is None:
         raise ValueError("数据集里没有 ground_truth 列，检查转换脚本的输出")
+    if len(completions) != len(ground_truth):
+        raise ValueError("completions 与 ground_truth 长度不一致")
     rewards = []
     for comp, truth in zip(completions, ground_truth):
         pred = extract_final_number(comp)
@@ -94,8 +98,7 @@ def accuracy_reward(completions, ground_truth=None, **kwargs):
 def format_reward(completions, **kwargs):
     """格式奖励：答案写在 #### 后面给 0.2 分。
 
-    这一项的作用是让全错的组也能拉出差距。如果发现模型只写格式不答题，
-    把这个权重降下来，或者改用 strict_format_reward。
+    只在格式存在差异时提供格式学习信号，不代表解题能力提高。
     """
     out = []
     for comp in completions:
@@ -105,7 +108,7 @@ def format_reward(completions, **kwargs):
 
 
 def strict_format_reward(completions, **kwargs):
-    """更严的格式奖励：必须有推理过程，且答案在最后一行。
+    """格式启发式：至少三行，且答案在最后一行；不验证推理正确性。
 
     用来对付「只输出 #### 42」这类刷分行为。
     """

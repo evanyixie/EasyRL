@@ -1,20 +1,8 @@
-# 2026-11-23：仅阶段 C 起需要；尚非 GPU 验证锁文件。CPU 实验零无依赖。
-# 阶段 1–3 用（TRL 路线）
-# 装法：
-#   pip install -r requirements.txt
-# 如果 torch 装成了 CPU 版，单独重装：
-#   pip install torch --index-url https://download.pytorch.org/whl/cu126
-
+# LLM 阶段使用；CPU 教材无需依赖。本文件尚非 GPU 验证锁文件。
+# 按实际 GPU/驱动安装匹配的 torch，再安装下列依赖；短跑后保存 pip freeze。
 trl>=1.18,<2
 transformers
 datasets
 accelerate
 peft
-
-# 监控（可选，装了才能看曲线图）
-# swanlab
-# wandb
-
-# 注意：verl 要单独一个环境，不要装进这里。
-# 它的依赖会把 torch、vLLM 的版本改掉，混在一起两边都会坏。
-# 见 02-参考资料/03-verl环境.md
+# verl 使用独立环境，参见 02-参考资料/02-环境与数据/03-verl环境.md

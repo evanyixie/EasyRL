@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""奖励函数和数据处理的单元测试。不需要 GPU，不需要 trl。
+"""奖励函数的单元测试。不需要 GPU，不需要 trl。
 
 跑法：
     python 04-实验代码/test_rewards.py

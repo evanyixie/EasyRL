@@ -11,11 +11,11 @@ README.md、AGENTS.md、requirements.txt 保留工具约定名称；Python 脚�
 ## 完整项目结构
 ```text
 EasyRL/
-├─ README.md                     项目导航（标准入口名）
-├─ AGENTS.md                     助手行为指南（标准约定名）
-├─ 00-学习总纲.md                课程、教学流程与验收
-├─ 01-学习进度.md                当前状态与下一任务
-├─ requirements.txt              Python 依赖（标准文件名）
+├─ README.md
+├─ AGENTS.md
+├─ 00-学习总纲.md
+├─ 01-学习进度.md
+├─ requirements.txt
 ├─ 01-基础教程/
 │  ├─ 00-策略梯度起步.md
 │  ├─ 01-核心计算.md
@@ -49,26 +49,31 @@ EasyRL/
 │  └─ 06-历史记录/
 │     ├─ 01-16周执行表.md
 │     ├─ 02-勘误与合并说明.md
-│     └─ 03-验证记录.md
+│     ├─ 03-验证记录.md
+│     └─ 04-全面审查.md
 ├─ 03-学习记录/
 │  ├─ 00-记录说明.md
 │  └─ 01-记录模板.md
 ├─ 04-实验代码/
 │  ├─ bandit.py
+│  ├─ core_math.py
+│  ├─ delayed_choice.py
 │  ├─ eval.py
 │  ├─ prepare_arithmetic.py
 │  ├─ prepare_data.py
 │  ├─ rewards.py
+│  ├─ test_learning.py
 │  ├─ test_rewards.py
 │  └─ train_grpo.py
 ├─ 05-图片资源/
+│  ├─ 00-图片说明.md
 │  ├─ 01-强化学习时间线.png
 │  ├─ 02-历史学习排期.png
 │  └─ 03-历史算力预算.png
-├─ 06-实验产物/                 按需生成，不提交版本库
-│  ├─ 01-数据/
-│  ├─ 02-训练/
-│  └─ 03-结果/
+└─ 06-实验产物/（按需生成，不提交）
+   ├─ 01-数据/
+   ├─ 02-训练/
+   └─ 03-结果/
 ```
 
 ## 怎么使用
@@ -80,3 +85,5 @@ python 04-实验代码/bandit.py --baseline none --out 06-实验产物/03-结果
 ```
 
 GPU 训练尚未在真实 GPU 环境验证；requirements 不是已验证锁文件。
+
+本轮审查结论与逐文件处理见 [全面审查记录](02-参考资料/06-历史记录/04-全面审查.md)。首轮只做第 0 章第 0.1 节，直接在聊天提交预测和关键输出即可。

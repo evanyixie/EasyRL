@@ -2,7 +2,7 @@
 """最小 GRPO 训练脚本。跑通用，不做工程优化。
 
 前置：
-    pip install "trl[math_verify]" transformers datasets accelerate peft
+    pip install -r requirements.txt
     python 04-实验代码/prepare_data.py --dataset gsm8k --target trl --out 06-实验产物/01-数据/gsm8k_trl
 
 用法：
@@ -19,6 +19,7 @@ import argparse
 import json
 import os
 import sys
+import math
 from dataclasses import fields
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -118,11 +119,11 @@ def build_config(args):
     if args.epsilon_high is not None:
         desired["epsilon_high"] = args.epsilon_high
 
-    # 不同版本的 GRPOConfig 字段不完全一样，多余的丢掉并提示
+    # 不支持所需字段就停止，避免实验配置被静默改变
     valid = {f.name for f in fields(GRPOConfig)}
     dropped = sorted(set(desired) - valid)
     if dropped:
-        print(f"[提示] 当前 TRL 版本没有这些字段，已忽略：{dropped}")
+        raise SystemExit(f"当前 TRL 不支持所需配置：{dropped}，请使用匹配版本")
     return GRPOConfig(**{k: v for k, v in desired.items() if k in valid})
 
 
@@ -130,11 +131,15 @@ def main():
     args = parse_args()
     if min(args.num_generations, args.batch_size, args.grad_accum, args.max_steps) < 1 or args.num_generations < 2:
         raise SystemExit("组大小至少为 2，批大小/累积/步数必须为正")
+    if (args.max_completion_length < 1 or not math.isfinite(args.learning_rate)
+            or args.learning_rate <= 0 or not math.isfinite(args.beta) or args.beta < 0
+            or not math.isfinite(args.format_weight) or args.format_weight < 0):
+        raise SystemExit("长度和学习率须为正；beta 与格式权重须为非负有限数")
 
     if args.batch_size % args.num_generations != 0:
         print(
             f"[警告] batch-size={args.batch_size} 不能被组大小 {args.num_generations} 整除，"
-            "组会被拆开，这是最常见的报错来源"
+            "请核对实际版本的全局生成批量（含进程数和生成步数）整除约束；不单凭每卡批量判错"
         )
 
     # 先查数据，这样在没有 GPU 的机器上也能用 --dry-run 验证数据
@@ -209,6 +214,7 @@ def main():
     config.to_json_file(os.path.join(args.output, "grpo_config.json"))
     trainer.train(resume_from_checkpoint=args.resume_from_checkpoint)
     trainer.save_model(os.path.join(args.output, "final"))
+    tokenizer.save_pretrained(os.path.join(args.output, "final"))
     print(f"\n模型已保存到 {args.output}/final")
     print(f"评测：python 04-实验代码/eval.py --data {args.data} --model {args.output}/final")
 
