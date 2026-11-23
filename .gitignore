@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+data/
+runs/
+results/
+.venv/
+
+06-实验产物/

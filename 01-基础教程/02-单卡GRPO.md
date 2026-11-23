@@ -1,0 +1,37 @@
+# 第 2 章：单卡 GRPO
+更新：2026-11-23。阶段 C–D；先通过 A、B。每小节一次学习，不要求一天做完。
+
+## 1. 环境与预算
+先和助手确认 Python/PyTorch 基础、卡型、可用时长与预算，不默认租四卡。安装见 `../02-参考资料/02-环境与数据/02-TRL环境.md`。只用项目 Python 脚本，不同时走 CLI、另一套数据和奖励接口。模型示例沿用 Qwen2.5-0.5B-Instruct，是否适合取决于实测信号，不按参数量断言能力。
+
+## 2. 准备简单数据
+```bash
+python 04-实验代码/test_rewards.py
+python 04-实验代码/prepare_arithmetic.py --out 06-实验产物/01-数据/arithmetic --max-number 40
+python 04-实验代码/train_grpo.py --model Qwen/Qwen2.5-0.5B-Instruct --data 06-实验产物/01-数据/arithmetic --dry-run
+```
+三个 split 的无序操作数对不重叠，但来自相同加法任务分布；这不是复杂推理泛化评测。eval 是验证集，test 暂不使用。
+
+## 3. 采样和判分（必须先做）
+```bash
+python 04-实验代码/eval.py --data 06-实验产物/01-数据/arithmetic --model Qwen/Qwen2.5-0.5B-Instruct --limit 64 --out 06-实验产物/03-结果/base-greedy.jsonl
+python 04-实验代码/eval.py --data 06-实验产物/01-数据/arithmetic --model Qwen/Qwen2.5-0.5B-Instruct --limit 32 --samples 4 --out 06-实验产物/03-结果/base-sampled.jsonl
+```
+第一条是贪心准确率；第二条会输出采样单条正确率、投票正确率和同分组比例，不能把投票分与贪心分直接比较。读全部候选，检查提取器是否误判、是否截断。几乎全错则降难度/检查输出；几乎全对则提高任务难度或迁移 GSM8K，不为让曲线好看强行训练。
+
+## 4. 短跑和训练
+先预测正确率和格式率的变化。
+```bash
+python 04-实验代码/train_grpo.py --model Qwen/Qwen2.5-0.5B-Instruct --data 06-实验产物/01-数据/arithmetic --output 06-实验产物/02-训练/smoke --max-steps 5 --format-weight 0
+python 04-实验代码/train_grpo.py --model Qwen/Qwen2.5-0.5B-Instruct --data 06-实验产物/01-数据/arithmetic --output 06-实验产物/02-训练/base --max-steps 100 --format-weight 0
+```
+5 步仅验链路，不证明效果。正式实验从原模型重新开始。100 步是起点，不保证涨分；按耗时和诊断决定是否继续。显存不足先缩长度、批量等，并同时检查组大小整除约束；需要 LoRA 再启用 `--use-lora`。断点恢复用 `--resume-from-checkpoint 06-实验产物/02-训练/base/checkpoint-...`。
+
+## 5. 前后同口径评测
+```bash
+python 04-实验代码/eval.py --data 06-实验产物/01-数据/arithmetic --model 06-实验产物/02-训练/base/final --limit 64 --out 06-实验产物/03-结果/after-greedy.jsonl
+```
+比较同题、同生成长度、同贪心设置的前后结果。结合正确率、格式率、长度、截断、同分组诊断及至少 10 条完整样本分析。小样本差异只算线索；失败也可通过诊断验收。
+方案最终确定后才用 `--split test` 评测最终测试；基线也用同一 test 口径，只在结题时一起跑。
+
+交付：环境版本、原模型与最终模型、数据 manifest、完整命令、前后结果、样本、你的解释。通过：能独立复现并解释信号与失败，不以“reward 会动”代替理解。
