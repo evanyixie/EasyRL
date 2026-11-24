@@ -2,7 +2,7 @@
 """奖励函数。纯 Python，不依赖 trl，可以单独测试。
 
 TRL 的接口约定：
-  - 函数接收 completions（字符串列表）和数据集里的额外列
+  - 函数接收 completions（可为字符串列表或对话消息列表）和数据集里的额外列
   - 额外列按名字匹配，所以签名里写 ground_truth 就能拿到
   - 返回一个和 completions 等长的浮点数列表
 
@@ -110,7 +110,7 @@ def format_reward(completions, **kwargs):
 def strict_format_reward(completions, **kwargs):
     """格式启发式：至少三行，且答案在最后一行；不验证推理正确性。
 
-    用来对付「只输出 #### 42」这类刷分行为。
+    只检查额外的文本格式约定；简短的正确答案不应直接称为奖励作弊。
     """
     out = []
     for comp in completions:

@@ -1,15 +1,41 @@
 """CPU regression checks for teaching mechanisms and data boundaries."""
 import math
+import random
 import unittest
 from bandit import gradient_stats
 from core_math import advantages
-from delayed_choice import train
+from delayed_choice import (train, sample_episode, compute_returns,
+                            select_gradient_weight, estimate_policy_gradient)
 from prepare_data import split_rows
 from rewards import accuracy_reward, answers_match, extract_final_number
 from eval import majority
 
 
 class LearningChecks(unittest.TestCase):
+    def test_episode_termination_and_returns(self):
+        take = sample_episode(.5, random.Random(0), 3.)
+        self.assertEqual([t['action'] for t in take], ['take'])
+        self.assertTrue(take[-1]['terminated'])
+        self.assertEqual(compute_returns(take, 1.), [1.])
+        wait = sample_episode(.5, random.Random(1), 3.)
+        self.assertEqual([t['action'] for t in wait], ['wait', 'collect'])
+        self.assertEqual(wait[0]['next_state'], wait[1]['state'])
+        self.assertFalse(wait[0]['terminated'])
+        self.assertTrue(wait[1]['terminated'])
+        self.assertEqual(compute_returns(wait, 1.), [3., 3.])
+        self.assertAlmostEqual(compute_returns(wait, .2)[0], .6)
+
+    def test_weighting_changes_gradient_not_episode(self):
+        episode = sample_episode(.5, random.Random(1), 3.)
+        returns = compute_returns(episode, 1.)
+        immediate = select_gradient_weight(episode, returns, 'immediate')
+        full_return = select_gradient_weight(episode, returns, 'return')
+        self.assertEqual(immediate, 0.)
+        self.assertEqual(full_return, 3.)
+        self.assertEqual(estimate_policy_gradient(episode, .5, immediate), 0.)
+        self.assertEqual(estimate_policy_gradient(episode, .5, full_return), 1.5)
+        self.assertEqual([t['reward'] for t in episode], [0., 3.])
+
     def test_baseline_preserves_mean_gradient(self):
         p, r = [.2, .3, .5], [1., 2., 3.]
         _, first, _ = gradient_stats(p, r, 0.)

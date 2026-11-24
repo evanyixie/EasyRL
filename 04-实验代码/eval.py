@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""在自留测试集上算准确率。用来判断「奖励涨了，模型是不是真的变强了」。
+"""评估指定数据划分上的准确率，默认 eval 验证集；--split test 用于最终测试。
 
 这个脚本故意做得简单：直接 transformers 生成，不接 vLLM。
 目的不是压测，是给你一个可信的、能重复的评测口径。
@@ -29,7 +29,7 @@ def parse_args():
     ap.add_argument("--data", required=True, help="含 eval.jsonl 的目录")
     ap.add_argument("--model", required=True)
     ap.add_argument("--limit", type=int, default=200, help="测多少条，0 表示全部")
-    ap.add_argument("--samples", type=int, default=1, help="每题采几条，多数投票")
+    ap.add_argument("--samples", type=int, default=1, help="1=贪心生成一条；大于1=随机采样多条并投票")
     ap.add_argument("--split", choices=["eval", "test"], default="eval")
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--max-new-tokens", type=int, default=512)
@@ -78,7 +78,9 @@ def main():
     rows = load_eval(os.path.join(args.data, f"{args.split}.jsonl"), args.limit)
     if not rows:
         raise SystemExit("评测数据为空")
-    print(f"测试集 {len(rows)} 条，每题采 {args.samples} 条")
+    split_name = '验证集' if args.split == 'eval' else '最终测试集'
+    decode_name = '贪心解码' if args.samples == 1 else '随机采样并投票'
+    print(f"{split_name} {len(rows)} 条，每题 {args.samples} 条回答（{decode_name}）")
 
     tokenizer = AutoTokenizer.from_pretrained(args.model, padding_side="left")
     if tokenizer.pad_token is None:
@@ -97,7 +99,9 @@ def main():
             tokenizer.apply_chat_template(r["prompt"], tokenize=False, add_generation_prompt=True)
             for r in batch
         ]
-        inputs = tokenizer(texts, return_tensors="pt", padding=True, truncation=True).to(model.device)
+        # apply_chat_template 已添加模型需要的特殊标记，分词时不再重复添加。
+        inputs = tokenizer(texts, return_tensors="pt", padding=True, truncation=True,
+                           add_special_tokens=False).to(model.device)
         with torch.no_grad():
             out = model.generate(
                 **inputs,
@@ -142,10 +146,12 @@ def main():
         print(f"  已测 {min(start + args.batch_size, len(rows))}/{len(rows)}", end="\r")
 
     acc = correct / len(results) if results else 0.0
-    print(f"\n\n准确率：{correct}/{len(results)} = {acc:.3f}")
+    metric_name = '贪心准确率' if args.samples == 1 else '投票准确率'
+    print(f"\n\n{metric_name}：{correct}/{len(results)} = {acc:.3f}")
     print(f"平均回答长度：{total_len / max(len(results), 1):.0f} 字符")
     count = len(results) * args.samples
-    print(f"采样单条正确率：{sample_correct / count:.3f}；格式率：{format_correct / count:.3f}")
+    single_name = '贪心正确率' if args.samples == 1 else '单条采样正确率'
+    print(f"{single_name}：{sample_correct / count:.3f}；格式率：{format_correct / count:.3f}")
     print(f"未检测到 EOS 比例（截断诊断）：{truncated / count:.3f}")
     if args.samples > 1:
         print(f"正确性同分组比例：{same_reward_groups / len(results):.3f}（不含格式奖励）")
