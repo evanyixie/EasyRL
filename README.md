@@ -6,7 +6,9 @@
 
 ## 命名约定
 目录和学习文档统一使用“两位编号-中文名称”；同级编号用于排序。课程编号表示学习顺序，参考资料编号表示分类顺序。RL、GRPO、TRL、GSM8K 等技术名称保留通用写法。
-README.md、AGENTS.md、requirements.txt 保留工具约定名称；Python 脚本保留英文标识符，便于导入与执行。其余新增文档遵循编号与中文命名。
+README.md、AGENTS.md、requirements.txt、pyproject.toml、uv.lock、.python-version 保留工具约定名称；Python 脚本保留英文标识符，便于导入与执行。其余新增文档遵循编号与中文命名。
+
+Python 环境和依赖统一使用 uv；当前 tokenizer 实验与后续远程 GPU 环境的范围及命令见 [环境说明](02-参考资料/02-环境与数据/02-TRL环境.md)。
 
 ## 完整项目结构
 ```text
@@ -16,6 +18,9 @@ EasyRL/
 ├─ 00-学习总纲.md
 ├─ 01-学习进度.md
 ├─ requirements.txt
+├─ pyproject.toml
+├─ uv.lock
+├─ .python-version
 ├─ 01-基础教程/
 │  ├─ 00-策略梯度起步.md
 │  ├─ 01-核心计算.md
@@ -65,7 +70,9 @@ EasyRL/
 │  ├─ 07-第1章复习总结.md
 │  ├─ 08-第1章第02节.md
 │  ├─ 09-第1章第03节.md
-│  └─ 10-第1章第06节.md
+│  ├─ 10-第1章第06节.md
+│  ├─ 11-第2章第01节.md
+│  └─ 12-第2章复习总结.md
 ├─ 04-实验代码/
 │  ├─ bandit.py
 │  ├─ core_math.py

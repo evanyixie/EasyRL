@@ -1,4 +1,6 @@
-# LLM 阶段使用；CPU 教材无需依赖。本文件尚非 GPU 验证锁文件。
+# 历史 GPU 候选清单，尚未验证，不是当前安装入口。
+# 当前使用 uv + pyproject.toml + uv.lock；GPU 依赖待实际设备确定后迁移。
+# 此文件保留作迁移参考，未验证前不与当前 tokenizer 组混装。
 # 按实际 GPU/驱动安装匹配的 torch，再安装下列依赖；短跑后保存 pip freeze。
 trl>=1.18,<2
 transformers
