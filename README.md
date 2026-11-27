@@ -83,6 +83,7 @@ EasyRL/
 │  ├─ rewards.py
 │  ├─ test_learning.py
 │  ├─ test_rewards.py
+│  ├─ tokenizer_demo.py
 │  └─ train_grpo.py
 ├─ 05-图片资源/
 │  ├─ 00-图片说明.md

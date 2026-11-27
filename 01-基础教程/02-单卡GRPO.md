@@ -20,6 +20,33 @@
 
 第 1、2、4 项可以先用 tokenizer 或固定小张量在 CPU 上练习，不要求先租 GPU。第 3 项涉及模型生成，设备在 2.2 确认后回做。助手在对应轮提供适配实际版本的最小代码；此处为任务设计，不表示这些独立脚本已经实现。
 
+### 2.1 首个编码与解码实验（已提供代码）
+CPU 环境导入验证成功后，运行：
+
+```bash
+uv run --locked --group tokenizer python 04-实验代码/tokenizer_demo.py --text "答案是5。"
+```
+
+流程：文本 → tokenizer 编码 → token ID 列表 → 解码 → 对比原文。token ID 是词表中的整数编号，不是奖励、概率或字的 Unicode 编码；同一 ID 的含义依赖具体词表。比如示意词表 `猫→10，狗→20` 中 20 不表示狗比猫更好。
+
+脚本只加载 Qwen2.5-0.5B-Instruct 的 tokenizer 文件，不加载模型权重、不生成答案。首次运行需联网下载，之后可复用缓存。`--text` 是输入文本选项，`--model` 是 tokenizer 仓库名或本地路径。编码显式设置 `add_special_tokens=False`，本轮只观察原始文本；对话格式与特殊 token 后续介绍。
+
+输出 `character_count` 是 Python 字符串长度，`token_count` 是编码后的 ID 数量，两者不保证相等；`decoded_text` 是完整序列解码结果，`round_trip_equal` 检查与输入是否完全相同。对当前示例预期为 True，不宣称所有 tokenizer 对所有输入都严格可逆。引号是 repr 的显示方式，不属于额外生成的文本。
+
+提交六行输出，解释 token_count 是否等于 character_count。先观察再解释，不提前给具体切分与 ID。尚未提供的后续实验仍属于计划。
+接口依据：[Transformers 5.24.1 tokenizer](https://huggingface.co/docs/transformers/v5.24.1/en/main_classes/tokenizer)、[Qwen 模型仓库](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct)。
+
+### 2.1 对话模板观察（已提供 --chat 模式）
+本实验还需要 Jinja2；已加入 tokenizer 依赖组。若在先前编码实验后才更新配置，先运行 `uv sync --locked --group tokenizer`。不需要 PyTorch。未安装 Jinja2 时出现的 ImportError 属于依赖缺失，不说明消息格式或学习者理解有错。
+
+`role` 是消息角色，`content` 是正文。chat template（对话模板）把这些消息组织成模型训练时约定的输入格式，包含角色与边界。它不是模型回答，也不负责生成答案。
+
+```bash
+uv run --locked --group tokenizer python 04-实验代码/tokenizer_demo.py --chat --text "2+3等于多少？"
+```
+
+`--chat` 是脚本新增的布尔选项，无需另加数值；`--text` 此时作为 user 消息内容。内部调用 `apply_chat_template(messages, tokenize=False, add_generation_prompt=True)`：只显示格式化文本，并在末尾加入模型对应的回复起始格式；不会运行模型生成。不同模型的格式不同，不应手工照搬。观察输出中的正文、user/assistant 角色与边界标记，提交 messages 与 formatted_text 输出，并指出用户问题、准备开始的回答角色。当前未额外执行编码，避免引入重复特殊 token；后续若编码模板文本，仍需 add_special_tokens=False。
+
 ## 2.2 环境与预算
 先和助手确认 Python/PyTorch 基础、卡型、可用时长与预算，不默认租四卡。安装见 `../02-参考资料/02-环境与数据/02-TRL环境.md`。主线使用项目 Python 脚本，不同时切换另一套训练入口、数据格式和奖励接口；脚本本身也通过命令行运行。模型示例沿用 Qwen2.5-0.5B-Instruct，是否适合取决于实测信号，不按参数量断言能力。
 

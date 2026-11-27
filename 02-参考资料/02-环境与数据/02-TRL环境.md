@@ -15,6 +15,8 @@ uv 能管理 Python 版本、虚拟环境、依赖和锁文件；不是只能安
 项目按脚本集合管理，不安装项目自身。基础依赖为空，tokenizer 单独成组。锁文件固定解析结果，不能保证硬件兼容；Python 声明范围也不是所有版本已实测的声明。
 
 ## 2.1 本地 tokenizer 环境
+本组显式包含 Transformers 和 Jinja2：前者提供 tokenizer 接口，后者渲染对话模板。当前 Transformers 5.24.1 的 apply_chat_template 要求 Jinja2>=3.1.6，项目限定 <4 并由 uv.lock 固定实际解析版本。仅编码解码成功，不代表模板渲染的可选依赖已经齐全。依赖更新后重新执行以下同步命令，不根据异常中的通用 pip 提示绕过 uv 声明。
+
 已确认用户 Python 3.14.3、uv 0.13.1。在项目根目录 Git Bash 逐条执行：
 
 ```bash
