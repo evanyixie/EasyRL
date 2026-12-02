@@ -23,6 +23,18 @@ def main():
         print('messages =', messages)
         print('formatted_text:')
         print(formatted_text)
+        # The template already supplies its control tokens.
+        chat_token_ids = tokenizer.encode(formatted_text, add_special_tokens=False)
+        special_token_ids = {
+            token: tokenizer.convert_tokens_to_ids(token)
+            for token in tokenizer.all_special_tokens if token in formatted_text
+        }
+        decoded_chat = tokenizer.decode(
+            chat_token_ids, skip_special_tokens=False, clean_up_tokenization_spaces=False
+        )
+        print('special_token_ids =', special_token_ids)
+        print('chat_token_ids =', chat_token_ids)
+        print('decoded_chat_equal =', decoded_chat == formatted_text)
         return
 
     # Start with plain text; chat formatting and special tokens come next.

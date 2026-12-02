@@ -2,15 +2,16 @@
 """最小 GRPO 训练脚本。跑通用，不做工程优化。
 
 前置：
-    pip install -r requirements.txt
-    python 04-实验代码/prepare_data.py --dataset gsm8k --target trl --out 06-实验产物/01-数据/gsm8k_trl
+    数据基础检查只使用Python标准库，可在本地uv环境运行。
+    真正训练需要按实际远程GPU配置依赖，见项目的TRL环境说明。
 
 用法：
-    python 04-实验代码/train_grpo.py --model ./models/qwen05 --data ./06-实验产物/01-数据/gsm8k_trl \
+    uv run python 04-实验代码/train_grpo.py --model ./models/qwen05 --data ./06-实验产物/01-数据/gsm8k_trl \
         --output 06-实验产物/02-训练/exp1 --num-generations 8 --max-steps 200
 
 先验证数据不看训练：
-    python 04-实验代码/train_grpo.py --model ./models/qwen05 --data ./06-实验产物/01-数据/gsm8k_trl --dry-run
+    uv run --locked --group tokenizer --group torch-cpu python ./04-实验代码/train_grpo.py \
+        --model Qwen/Qwen2.5-0.5B-Instruct --data ./06-实验产物/01-数据/arithmetic --dry-run
 """
 
 from __future__ import annotations
@@ -44,7 +45,7 @@ def parse_args():
     ap.add_argument("--use-lora", action="store_true", help="显存紧时开这个")
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--report-to", default="none", help="none / swanlab / wandb")
-    ap.add_argument("--dry-run", action="store_true", help="只检查数据和配置，不训练")
+    ap.add_argument("--dry-run", action="store_true", help="检查基础数据格式及部分脚本参数；不验证模型、TRL或GPU")
     return ap.parse_args()
 
 
@@ -151,7 +152,8 @@ def main():
     print(f"奖励：对错 1.0 ＋ 格式 {args.format_weight}{'（严格）' if args.strict_format else ''}")
 
     if args.dry_run:
-        print("\n--dry-run：数据没问题，未开始训练")
+        print("\n--dry-run：基础数据检查通过；未加载模型、未生成回答、未训练。")
+        print("上方参数仅作展示；本检查不验证答案正确性、数据拆分、TRL配置或GPU兼容性。")
         return
 
     try:

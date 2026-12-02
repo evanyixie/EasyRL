@@ -72,7 +72,10 @@ EasyRL/
 │  ├─ 09-第1章第03节.md
 │  ├─ 10-第1章第06节.md
 │  ├─ 11-第2章第01节.md
-│  └─ 12-第2章复习总结.md
+│  ├─ 12-第2章复习总结.md
+│  ├─ 13-第2章第02节.md
+│  ├─ 14-第2章第03节.md
+│  └─ 15-第2章第04节.md
 ├─ 04-实验代码/
 │  ├─ bandit.py
 │  ├─ core_math.py
@@ -81,9 +84,11 @@ EasyRL/
 │  ├─ prepare_arithmetic.py
 │  ├─ prepare_data.py
 │  ├─ rewards.py
+│  ├─ sampling_demo.py
 │  ├─ test_learning.py
 │  ├─ test_rewards.py
 │  ├─ tokenizer_demo.py
+│  ├─ torch_basics.py
 │  └─ train_grpo.py
 ├─ 05-图片资源/
 │  ├─ 00-图片说明.md

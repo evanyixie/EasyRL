@@ -29,6 +29,76 @@ uv run --locked --group tokenizer python -c "import sys, transformers, tokenizer
 这一步不安装 PyTorch/CUDA、不下载模型权重。后续 tokenizer 命令也带上该依赖组，避免同步时移除它。新增依赖由导师通过 `uv add --group 组名 包名` 维护声明与锁；不混用手工 pip 安装和项目同步。
 
 ## 2.2 CPU PyTorch 与 2.4 起远程 GPU
+### 配置完成后的镜像保存（用户要求，2026-12-02）
+
+基础镜像完成依赖配置、GPU检查及首次模型生成验证后，导师须主动提醒保存一份自定义镜像，用于以后新实例恢复。此项是当前学习流程的收尾要求，不是后台定时提醒；保存状态须以用户提交为准。后续训练验证若修改依赖，再提醒更新镜像。
+
+保存前按实际平台核对镜像覆盖范围和费用，不能假设数据盘、模型缓存和训练产物自动包含其中；凭据不固化进镜像。保留镜像名称/版本、软件版本、项目提交及依赖锁，并另行说明数据持久化位置。新实例恢复后仍做一次最小GPU检查，因为宿主驱动和硬件可能改变。
+
+### 用户选定配置与首次检查（2026-12-02）
+
+后续实测磁盘：/为30G系统盘、当前Avail30G；/root/autodl-tmp为50G数据盘、当前Avail50G。uv未安装，git路径/usr/bin/git。计划代码与项目环境放系统盘以便入镜像，较大模型缓存、下载缓存和训练产物放数据盘并单独保存；后续安装后检查实际占用，不能把一次df结果当作永久空间保证。
+
+远程uv首次安装单独成一步，沿用本地已使用的0.13.1：[官方文档](https://docs.astral.sh/uv/getting-started/installation/)支持URL指定版本。下面仅安装工具、设置当前终端PATH、查看版本，不同步项目依赖、不替换镜像PyTorch。逐条执行，某条失败即停止并提交错误。
+
+```bash
+curl -LsSf https://astral.sh/uv/0.13.1/install.sh | sh
+export PATH="/root/.local/bin:$PATH"
+uv --version
+```
+
+安装日志与版本待学习者提交；不将官方文档可用当作已在该实例实测。
+
+用户已提交基础镜像实测：RTX4090/24564MiB、驱动595.71.05，Python3.12.3、torch2.12.1+cu130、torch.version.cuda=13.0、CUDA可用且GPU加法成功。此项验证仅覆盖镜像原有解释器和最小CUDA运算，项目uv环境、模型推理及TRL训练仍待分别验证。
+
+终端显示AutoDL容器，后续先用df -h / /root/autodl-tmp核实目录/容量。[AutoDL数据说明](https://www.autodl.com/docs/instance_data/)将/root/autodl-tmp列为普通容器实例的数据盘；[保存镜像说明](https://www.autodl.com/docs/image/)说明镜像保存整个系统盘，因此不能假设数据盘中的环境、代码和模型缓存会随镜像迁移。环境安装位置要兼顾镜像复用与系统盘容量；先检查再确定路径，不盲目把全部文件放系统盘，也不承诺数据盘自动入镜像。当前磁盘使用量及uv/git是否已安装待用户提交。
+
+用户最终配置截图为RTX4090单卡、24GB显存、16CPU核、120GB主机内存、系统盘30GB、数据盘50GB SSD；替代此前3090候选。所选镜像为PyTorch2.12.1/Python3.12/Ubuntu22.04/CUDA13.0，页面驱动595.71.05、CUDA能力栏13.2、报价2.29元/小时。报价和配置来源为用户截图，并非已产生账单或运行验证。实际GPU/显存及宿主驱动以运行输出为准。[PyTorch官方构建](https://pytorch.org/get-started/previous-versions/)包含2.12.1的cu130包，这支持选择该组合进行检查，不代表平台镜像或本项目TRL训练链路已实测。
+
+页面驱动支持CUDA13.2与镜像CUDA13.0并非要求相同的两项安装版本；[NVIDIA向后兼容说明](https://docs.nvidia.com/deploy/cuda-compatibility/latest/why-cuda-compatibility.html)明确新驱动可运行使用较旧CUDA工具包/运行时构建的程序。这里不据版本数字差异要求重装，仍需下面实际CUDA检查。
+
+创建启动后，在远程Linux终端执行以下基础镜像检查。Python命令只是检查镜像已有解释器，不安装项目依赖、不替代后续uv工作流；本轮无需克隆代码或安装包。nvidia-smi看GPU/驱动/显存；torch.version.cuda是torch构建使用的CUDA版本，不要求等于nvidia-smi中驱动支持的最高CUDA版本。最后张量加法确认至少一次实际CUDA计算成功；通过也不等于模型训练已验证。
+
+```bash
+nvidia-smi
+python - <<'PY'
+import sys
+import torch
+print('Python:', sys.version.split()[0])
+print('PyTorch:', torch.__version__)
+print('CUDA build:', torch.version.cuda)
+print('CUDA available:', torch.cuda.is_available())
+x = torch.ones(3, device='cuda')
+print('GPU test:', (x + 1).cpu())
+PY
+```
+
+逐条执行，报错就停止并提交错误，不为镜像声明版本直接重装torch。后续确认数据盘挂载路径，再安置项目、模型缓存和训练产物，避免将Windows的.venv或CPU索引配置直接用于GPU训练。当前远程输出待提交。
+
+### 按库存租卡与费用估算（2026-12-02）
+
+学习者候选为RTX3090/4090/5090或V100，尚未确定平台和实际实例。每小时1–2元为学习者提供的估价，并非本项目核实的实时报价。以30天/月估算：每天2/4/8小时对应月60/120/240计费小时，GPU费用分别60–120、120–240、240–480元；全天开机则720–1440元。存储等费用以及停止实例是否停止GPU计费，以平台规则为准。几百元/月是可接受量级，不是无限支出授权或已确认硬上限；目前没有租卡或花费。
+
+官方标准显存：[3090 24GB](https://www.nvidia.com/en-us/geforce/graphics-cards/30-series/rtx-3090-3090ti/)、[4090 24GB](https://www.nvidia.com/en-us/geforce/graphics-cards/40-series/rtx-4090/)、[5090 32GB](https://www.nvidia.com/en-us/geforce/graphics-cards/50-series/rtx-5090/)、[V100 16/32GB](https://images.nvidia.com/content/technologies/volta/pdf/tesla-volta-v100-datasheet-letter-fnl-web.pdf)。租用实例以实际型号及分配显存为准，不将型号简称等同固定可用显存。
+
+建议优先选能提供已匹配环境的3090/4090/5090，不为等某个型号阻塞CPU数据任务。V100作为备选时需单独核对旧卡兼容性：[PyTorch官方发布说明](https://dev-discuss.pytorch.org/t/notice-cuda-12-6-wheels-will-no-longer-be-published-from-pytorch-2-15-drops-maxwell-pascal-volta/3432) 指出2.15起停止提供CUDA12.6预编译包，覆盖Volta的官方预编译包需使用2.14或更早的适配构建；不代表任意旧版torch与当前训练依赖自动兼容。新卡也须核对驱动和软件组合，版本范围依据[发布矩阵](https://github.com/pytorch/pytorch/blob/main/RELEASE.md)，不能照搬历史Blackwell首发安装命令。此处仅文档核对，所有候选卡的本项目GPU训练均待实测。
+
+先完成2.3本地数据与奖励检查；接近2.4时再租用实例，提交设备信息后确定模型、GPU依赖与锁文件，不复制Windows的CPU环境。
+
+### 已提供的本地 CPU 安装入口
+`torch-cpu` 依赖组使用官方 CPU 下载索引，`explicit=true` 限定只有明确绑定的 torch 走该源，其余普通依赖仍来自 PyPI。uv.lock 固定已解析版本，当前 Windows/Python 3.14 对应 torch 2.15.0+cpu；锁解析不等于用户导入与 GPU 链路已成功。当前仅需 torch，不装 torchvision、torchaudio 或 CUDA。
+
+项目根目录 Git Bash 逐条执行，失败时停止：
+
+```bash
+uv sync --locked --group tokenizer --group torch-cpu
+uv run --locked --group tokenizer --group torch-cpu python -c "import torch; x=torch.tensor([0.6,0.3,0.1]); print('torch:', torch.__version__); print('tensor:', x); print('device:', x.device)"
+```
+
+下载体积与时间高于 tokenizer-only 环境，依网速而定。通过标准：提交三行输出，张量值对应三项输入，device 为 cpu。数据 Tensor 创建不训练模型，不加载语言模型权重。后续本地命令带这两组；只同步 tokenizer 组可能移除未选择的 torch-cpu 依赖。
+
+GPU 实验必须重新配置 torch 的源与适用环境：当前 `[tool.uv.sources].torch` 明确绑定 CPU 索引，仅用于本地教学，不能照搬后期待 CUDA 可用。实际远程方案到设备确定后再提供、锁定和实测。
+
 PyTorch 到 2.2 再按运行位置新增；2.4 模型生成建议远程 GPU，2.6 正式训练使用远程 GPU。2.1 实际模型生成部分待设备就绪回做。远程重新创建环境，不复制 Windows `.venv`；Python 版本结合训练栈核对，不强制沿用本地 3.14。
 
 GPU 依赖组、PyTorch 索引与必要的 Python 限定，待实际系统/GPU/驱动确定后配置和锁定，当前尚未创建或验证 GPU 依赖组。先提交设备输出，导师再给该轮适配命令。

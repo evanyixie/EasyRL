@@ -37,6 +37,16 @@ uv run --locked --group tokenizer python 04-实验代码/tokenizer_demo.py --tex
 接口依据：[Transformers 5.24.1 tokenizer](https://huggingface.co/docs/transformers/v5.24.1/en/main_classes/tokenizer)、[Qwen 模型仓库](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct)。
 
 ### 2.1 对话模板观察（已提供 --chat 模式）
+2026-11-30：--chat 现在同时编码格式化文本，追加打印 `special_token_ids`（当前文本中出现的特殊 token 及其词表 ID）、`chat_token_ids`（完整输入序列）与 `decoded_chat_equal`（保留特殊 token 解码后是否与格式化文本一致）。编码用 add_special_tokens=False。提交最后三个字段，检查每个边界标记 ID 是否出现在序列中，不需要背编号。
+
+生产链路的定位：业务程序构造 messages（Python 中通常为字典列表），通过 HTTP 发送时序列化为 JSON。典型文本 chat 推理服务在 CPU 输入处理层解析请求、按模型模板渲染文本、调用 tokenizer 编码；推理引擎调度 GPU 计算 logits，采样/选择 token ID。服务端输出层解码新增 ID、处理结束标记和可选工具调用，再封装 assistant 响应。聊天客户端通常只提交消息和展示响应，不需要自己知道模型模板。具体服务也可把渲染/编码拆为独立 CPU 服务，或允许预编码 ID 输入，不能把某一种进程布局当作所有厂商实现。
+
+messages → 模板文本 → ID 的操作可由 apply_chat_template(tokenize=True) 合并，不一定暴露 formatted_text 变量；Jinja2 渲染与 tokenizer 编码在逻辑上仍是两步。输出不是把所有输入反转还原：新生成 ID 解码为回答正文，服务端依据协议设置 role=assistant，并可能解析 tool_calls 等结构；不会默认把完整 system/user 输入回显给用户。流式返回时增量解码，网络片段与 token/字符不必一一对应。
+
+本项目目前 tokenizer_demo.py 仅在本机演示模板渲染或编码解码，没有模型推理；eval.py 的 apply_chat_template、tokenizer、model.generate、batch_decode 则分别对应模板、编码、生成、解码阶段。后者的模型生成链路尚待远程 GPU 实测。ID 在模型内经 embedding 层映射为向量，神经网络一次前向主要输出 logits，生成引擎将其转换为概率并选择下一个 ID；不能把 tokenizer 或 JSON 解析算作神经网络内部功能。
+
+依据：[vLLM 架构](https://docs.vllm.ai/en/latest/design/arch_overview/)、[服务端模板](https://docs.vllm.ai/en/latest/serving/online_serving/openai_compatible_server/)、[分离输出处理](https://docs.vllm.ai/en/latest/serving/online_serving/derenderer/)、[Transformers tokenizer](https://huggingface.co/docs/transformers/v5.24.1/en/main_classes/tokenizer)。这些是公开实现示例，不代表未知闭源服务的内部细节。
+
 本实验还需要 Jinja2；已加入 tokenizer 依赖组。若在先前编码实验后才更新配置，先运行 `uv sync --locked --group tokenizer`。不需要 PyTorch。未安装 Jinja2 时出现的 ImportError 属于依赖缺失，不说明消息格式或学习者理解有错。
 
 `role` 是消息角色，`content` 是正文。chat template（对话模板）把这些消息组织成模型训练时约定的输入格式，包含角色与边界。它不是模型回答，也不负责生成答案。
@@ -45,9 +55,102 @@ uv run --locked --group tokenizer python 04-实验代码/tokenizer_demo.py --tex
 uv run --locked --group tokenizer python 04-实验代码/tokenizer_demo.py --chat --text "2+3等于多少？"
 ```
 
-`--chat` 是脚本新增的布尔选项，无需另加数值；`--text` 此时作为 user 消息内容。内部调用 `apply_chat_template(messages, tokenize=False, add_generation_prompt=True)`：只显示格式化文本，并在末尾加入模型对应的回复起始格式；不会运行模型生成。不同模型的格式不同，不应手工照搬。观察输出中的正文、user/assistant 角色与边界标记，提交 messages 与 formatted_text 输出，并指出用户问题、准备开始的回答角色。当前未额外执行编码，避免引入重复特殊 token；后续若编码模板文本，仍需 add_special_tokens=False。
+`--chat` 是布尔选项，无需另加数值；`--text` 此时作为 user 消息内容。内部先调用 `apply_chat_template(messages, tokenize=False, add_generation_prompt=True)` 得到格式化文本并补入回复起始格式，再编码并解码检查。不会运行模型生成。不同模型格式不同，不应手工照搬。观察正文、user/assistant 角色和边界标记。模板文本已含控制标记，所以再次编码明确使用 add_special_tokens=False，避免重复添加。
+
+### 前置 CPU 小实验：temperature（2.1）
+2026-11-30：已新增 `log_probs` 字段，为当前温度下各候选的自然对数概率。它与 `probs` 使用相同候选键；这些不是整个回答的序列 logprob，而是固定上下文下一 token 的 logprob。代码用缩放 logits 减去 log-sum-exp 的稳定形式计算，再仅对显示值保留六位小数。T=1 时观察候选 5/6/句点的概率与 logprob 对应关系；输出与大小关系解释提交后再验收，不以助手代跑为成绩。
+
+代码已提供 `sampling_demo.py`，仅标准库。固定人工 logits 为 log(0.6)、log(0.3)、log(0.1)，固定一个上下文，候选 token 为 `5`、`6`、`.`；每次运行独立重复抽样 1000 次，不生成连续回答、不更新模型参数。这里使用英文句点作为候选，不沿用此前中文句号的 tokenizer ID。
+
+$$
+p_j(T)=\frac{\exp(z_j/T)}{\sum_k\exp(z_k/T)},\quad T>0.
+$$
+
+T=1 对应原 softmax，T<1 更集中于最大 logit，T>1 更平缓；排序不变。温度是生成时调整分布的参数，不是学习率。随机采样概率严格为正时低概率候选仍可能被抽到。T 趋于 0 的行为与最大值并列情况另按需要说明，不把数值 T=0 直接代入除法；本脚本要求 T>0。
+
+```bash
+uv run --locked --group tokenizer python 04-实验代码/sampling_demo.py --temperature 1
+uv run --locked --group tokenizer python 04-实验代码/sampling_demo.py --temperature 0.5
+```
+
+本脚本无需 tokenizer 组，但在当前持续使用 tokenizer 的环境中，教学命令保留 --group tokenizer，避免 uv 同步时移除这组依赖。提交两组 probs/counts 和一句解释。probs 是本次采样使用的概率，counts 是实际抽到的次数，不要求频率精确相等。只验收固定分布实验，不视为真实模型生成已验收。
 
 ## 2.2 环境与预算
+### 首轮：零基础 CPU PyTorch
+衔接任务（一次更新、梯度累积与 detach 通过后，约5–10分钟）：运行 `--loop`，用相同两条样本和固定优势+1完成10次SGD更新。无新增依赖，仍在本地CPU。
+
+```bash
+uv run --locked --group tokenizer --group torch-cpu python ./04-实验代码/torch_basics.py --loop
+```
+
+每轮从当前 logits 重算 log_softmax→gather→平均损失，再 zero_grad→backward→step；优化器仅创建一次。step 表示已经完成的更新次数，0是初始状态，10是更新十次后的状态。chosen_probs 的两项分别是第1个上下文候选5、第2个上下文候选6的概率，不是同一分布中的两个候选；不要求它们加起来等于1。优势本来不跟踪梯度，无需额外 detach；打印时的 detach 只作用于日志分支。提交四组日志，并用一句话解释循环为何每轮清梯度。这是固定样本重复优化练习，不重新采样或更新优势，不等同完整on-policy RL或GRPO。
+
+已提供 `--detach`：对比 x=2、coefficient=3x、output=coefficient*x，与将 coefficient.detach() 作为系数后再乘x。每个分支新建x，无step、无跨分支梯度累积。前向值与对x梯度分开看；output是独立教学标量，不是策略损失。
+
+```bash
+uv run --locked --group tokenizer --group torch-cpu python 04-实验代码/torch_basics.py --detach
+```
+
+detach 返回数值相同、从当前求导关系分离的Tensor；后续计算不沿这个分支回到来源，但其他仍连接的分支可以求导。它不把原Tensor全局关掉梯度，不执行参数更新；共享底层存储，不自动创建永久不变的数据快照，本轮不做原地改动。提交 connected/detached 两组数值和x_grad，解释相同前向数值为什么可以有不同梯度。接口依据：[PyTorch 2.15 detach](https://docs.pytorch.org/docs/2.15/generated/torch.Tensor.detach.html)。RL中优势等固定权重若本来就不跟踪梯度，不需要为了形式再detach；来源可微但算法要求视为固定量时才相应截断，具体实现按训练目标核对。
+
+已提供 `--accumulation`，在一次 SGD 更新通过后观察 PyTorch 默认梯度累积：单上下文 logits=[2,1,0]，固定动作索引0、优势+1，每次重新前向生成 loss 再 backward。第1和第2次之间不清梯度，之后执行 zero_grad(set_to_none=True)，再重新求导。全程不 step，logits 不变。单样本没有前轮两样本 mean 的1/2因子，比较本轮内部三次梯度即可。
+
+```bash
+uv run --locked --group tokenizer --group torch-cpu python 04-实验代码/torch_basics.py --accumulation
+```
+
+提交 grad_after_pass_1/2、grad_after_zero_grad、grad_after_fresh_backward，比较重复求导与清除后重算的结果。不能把不清梯度解释为自动多做了一次参数更新；有意跨微批累积也要管理损失缩放与清除时机，具体微批等价练习后续再做。
+
+2026-12-01：已提供独立 `--step` 演示，保持两行 logits、指定动作0/1与优势+1不变，实际调用 SGD 完成一次更新。不重新采样，不加载模型。流程：创建优化器 → zero_grad 清上轮梯度 → 重新前向与 loss → backward 求导 → step 更新 → 用新 logits 重新计算观察指标。
+
+```bash
+uv run --locked --group tokenizer --group torch-cpu python 04-实验代码/torch_basics.py --step
+```
+
+优化器为 `torch.optim.SGD([batch_logits], lr=0.1, momentum=0.0, weight_decay=0.0, maximize=False)`，因此这次更新就是 logits_new=logits_old−0.1×loss_gradient。构造 optimizer 不立即更新；zero_grad 清梯度而非重置参数；backward 求导；step 才改变参数。名称 SGD 是随机梯度下降，本例固定两条教学样本来演示接口，不声称本轮真实随机采样。
+
+`torch.no_grad()` 部分仅重算新参数下的概率与同批损失，不记录用于下一次求导的计算链；不得把旧 loss Tensor 的已有值误当更新后的损失。输出 loss_before_step、loss_after_step 是同一人工样本代理损失的对照，不是实际任务期望回报提升的证明。显示六位小数，手算用四位梯度会有微小舍入差异。提交 logits_after_step、probs_before_step、probs_after_step 与前后 loss，说明第1行第1项是否与手算约0.98776对应，不要求重算全部分量。
+
+已提供 `torch_basics.py --backward` 首次自动求导模式：输入两条人工 logits → log_softmax → gather 取指定动作 → 两条优势均固定为 +1 → `loss=-(advantages*chosen_log_probs).mean()` → `loss.backward()` → 查看 `batch_logits.grad`。不执行 optimizer.step，不更新 logits。
+
+两份权重和 logprob 均为 [2,1]，逐样本相乘再平均，不引入广播；梯度中包括该平均的 1/2 因子。`requires_grad=True` 表示记录该浮点 Tensor 参与的可微计算以便求导；`.grad` 在 backward 前为 None，之后保存该叶子 Tensor 的梯度。`loss.item()` 只用于打印标量值，求导仍调用原 loss Tensor。输出中的 grad_fn 表示已记录计算关系，不要求背具体名称。
+
+```bash
+uv run --locked --group tokenizer --group torch-cpu python 04-实验代码/torch_basics.py --backward
+```
+
+给定前轮 logprob −0.4076 与 −1.4076，损失约 −(−0.4076−1.4076)/2=0.9076；两条优势是教学假定，不是采样计算得到，当前损失为样本代理损失，不是精确期望回报。提交 loss_value、grad_before_backward、grad_after_backward，并判断第1行第0项损失梯度的符号及下一步梯度下降方向。梯度数值与参数更新量分开，不将 backward 当优化器更新。参考：[Autograd 机制](https://docs.pytorch.org/docs/2.15/notes/autograd.html)。
+
+已提供 `torch_basics.py --gather`：先运行 log-softmax，再设置 `target_indices=torch.tensor([[0],[1]])`，调用 `log_probs.gather(dim=-1,index=target_indices)`。每行索引指定该上下文要读取的候选，不是自动选择最大值；结果形状沿索引为 [2,1]。这里假定两上下文分别抽到 '5' 和 '6'，不是脚本现场随机采样。批量索引本轮保持二维，后续再按需要讲 squeeze/unsqueeze，不一次引入。
+
+```bash
+uv run --locked --group tokenizer --group torch-cpu python 04-实验代码/torch_basics.py --gather
+```
+
+提交 chosen_log_probs、chosen_shape，解释第二个上下文取了哪个候选的 logprob。与前轮 selected_logprob 固定取 [1,2] 区分：新字段 chosen_log_probs 才是本轮每行目标动作的读取结果。
+
+已提供 `torch_basics.py --logprobs`：在 shape/索引通过后，使用两行人工 logits [2,1,0]、[0,1,2]，列仍为 ['5','6','.']。`torch.log_softmax(batch_logits, dim=-1)` 沿最后候选轴逐行计算 logprob；输出形状不变。dim 是轴编号，-1 指最后一轴，本例等价于 dim=1，不能推广为任何张量都等价于1。输入是 logits，输出不是 loss 或概率。此模式使用新人工 logits，与 shape 部分的概率数据独立，不是把此前概率直接当 logits。
+
+```bash
+uv run --locked --group tokenizer --group torch-cpu python 04-实验代码/torch_basics.py --logprobs
+```
+
+提交新增 log_probs、log_probs_shape、selected_logprob，解释第2行哪个候选最可能。先预测第2行的偏好再运行，不提前给输出数值。之后再按需要引入批量目标索引与 gather，不一次堆叠新接口。
+
+首个 Tensor/设备导入任务通过后，进入 `torch_basics.py`，先学习 shape（各轴长度）和从 0 开始的索引；不要把“用了几层方括号”当作一般维度定义。一维示例 `[10,20]` 的 shape 是 `(2,)`；二维示例 `[[10,20],[30,40]]` 是 `(2,2)`，形状不记录元素的具体值。单个元素选择 x[行索引,列索引]，索引0表示第1项。
+
+```bash
+uv run --locked --group tokenizer --group torch-cpu python 04-实验代码/torch_basics.py
+```
+
+脚本中两行分别表示两个不同上下文的下一 token 概率，列顺序均为 ['5','6','.']。提交 single_shape、batch_shape 与 batch_probs[1,2]，解释最后一项对应哪个上下文、哪个候选。本轮不计算梯度、不训练；dtype、requires_grad、自动求导按后续使用再讲。参考：[PyTorch Tensor 教程](https://docs.pytorch.org/tutorials/beginner/basics/tensorqs_tutorial.html)。
+
+PyTorch 在应用与硬件之间提供张量计算、神经网络组件与自动求导。常见即时执行（eager）路径可按“应用/模型库 → PyTorch 接口 → 算子与分发器 → CPU/CUDA 等后端的 kernel → 硬件”理解。算子和大量 kernel 属于 PyTorch 内部，部分实现调用外部 BLAS、oneDNN、cuBLAS、cuDNN 等库；不是每一步都经过这些库。CUDA 路径只表示 NVIDIA GPU 示例，不涵盖所有加速器。Autograd 根据记录的计算关系组织反向计算，优化器再使用梯度更新参数，不能把二者职责混为一谈。torch.compile 等编译路径暂后置，不把该简图当完整实现架构。
+
+术语：operator（算子）是加法、矩阵乘法等计算操作；kernel 是该算子在特定后端的具体实现，这里的 kernel 不是操作系统内核。当前不要求掌握底层实现或手写算子。依据：[自动求导机制](https://docs.pytorch.org/docs/2.15/notes/autograd.html)、[后端文档](https://docs.pytorch.org/docs/2.15/backends.html)。
+
+学习者确认未用过 PyTorch；先准备 CPU 环境并认识 Tensor，再分轮学习自动求导。Tensor 是数值容器，例如三项概率列表 `[0.6, 0.3, 0.1]` 可通过 `torch.tensor(...)` 转为一维张量；并不是 Tensor 都代表概率。环境命令见 [CPU 环境](../02-参考资料/02-环境与数据/02-TRL环境.md)。当前仅验收导入、创建张量和 CPU 设备，不要求提前理解 backward。2.1 的张量 logprob 实践在此衔接，真实模型生成与方法选择仍需后补验收。
+
 先和助手确认 Python/PyTorch 基础、卡型、可用时长与预算，不默认租四卡。安装见 `../02-参考资料/02-环境与数据/02-TRL环境.md`。主线使用项目 Python 脚本，不同时切换另一套训练入口、数据格式和奖励接口；脚本本身也通过命令行运行。模型示例沿用 Qwen2.5-0.5B-Instruct，是否适合取决于实测信号，不按参数量断言能力。
 
 训练前补齐 PyTorch 最小基础，CPU 即可，每项单独指导：
@@ -57,14 +160,64 @@ uv run --locked --group tokenizer python 04-实验代码/tokenizer_demo.py --cha
 通过：能解释数据、损失、梯度、优化器各自的角色，完成一次小张量更新。此时不要求从零写语言模型或训练框架。
 
 ## 2.3 准备数据与奖励检查
+本节背景：后续RL训练要对模型生成的回答打分，再由分数计算优势、构造策略损失并更新参数。评分若没有反映任务目标，训练就可能优化错误的行为。因此先检查评分代码，再使用GPU训练。当前只检查评分与准备数据，不生成模型回答、不计算梯度、不更新参数。
+
+先分清两个已有脚本：`rewards.py` 实现“从回答提取数字、比对标准答案、计算奖励”；直接运行它会打印四条固定示例的结果。`test_rewards.py` 是检查前者的测试脚本：作者预先写好输入和期望结果，调用函数计算实际结果，再比较两者是否一致。两个脚本里的回答都由人预先编写，标准答案与测试期望也由人指定，并非模型现场生成。
+
+一条完整例子：假定问题为“48+24是多少？”，标准答案为字符串`72`，完整回答为字符串`答案是72`。提取器得到字符串`72`；答案比较函数判断与标准答案匹配；正确性奖励为1，因没有####格式奖励为0，默认组合奖励为1。这些是评分程序的返回值。测试若再检查该例，就将实际返回值与作者事先写好的期望值比较，比较通过才显示PASS。预期检查结果与标准答案是不同用途的值。
+
+第一轮（约5–10分钟）：先运行已有奖励示例，观察回答文本如何被提取和评分。这里只处理四条预写文本，不加载语言模型。标准答案依次为72、72、1234、5；前两条分别包含####标记和自然语言“答案是72”。本项目的数据要求最后把答案写在####后，属于项目输出格式约定。
+
 ```bash
-python 04-实验代码/test_rewards.py
-python 04-实验代码/prepare_arithmetic.py --out 06-实验产物/01-数据/arithmetic --max-number 40
-python 04-实验代码/train_grpo.py --model Qwen/Qwen2.5-0.5B-Instruct --data 06-实验产物/01-数据/arithmetic --dry-run
+uv run --locked --group tokenizer --group torch-cpu python ./04-实验代码/rewards.py
+```
+
+观察四行：提取结果、对错奖励、格式奖励、组合奖励。正确性匹配给1，否则0；检测到####后跟数字给格式奖励0.2，否则0；默认组合奖励为两者相加。提交四行输出及前两条同为正确答案而组合分不同的原因。理解通过后再分轮处理奖励边界、已有测试和数据拆分，不能因示例跑通宣称验证器全面可靠。
+
+第二轮（约3–5分钟）：在四条示例通过后，检查答案提取器。当前 extract_final_number 依次尝试最后一个####数字、最后一个boxed数字，均不存在时取文本最后一个数字；无数字返回None。给定标准答案72、回答“答案是72，我检查了2次。”，先预测提取结果和正确性奖励，并判断是否准确反映该回答的数学答案。先等待预测，再用代码验证；程序按既定规则执行不代表规则总能可靠识别答案。后续例题须分别标明问题、标准答案、模型完整回答；多行回答的代码块明确注明所有行属于同一条回答，不依赖版面暗示输入范围。
+
+第三轮（已有示例与边界讲清后）：运行测试脚本，核对输入、预期检查结果和实际检查结果。PASS的比较对象是后两者，不是提取答案与标准答案；例如比较72与73的函数应返回False，预期也是False，因此测试PASS。新的日志逐项显示输入、预期与实际；列表按位置对应，字符串中的`\n`表示同一条回答内部换行。`None`表示未提取到答案，True/False表示布尔判断，数值列表用于奖励；“是否抛出ValueError”的True表示测试捕获到了预期异常，并非奖励值。可选严格格式函数被测试不表示训练正在启用它。
+
+测试的范围：已有案例通过仅说明这些输入的计算符合预期，不证明所有回答均能准确评价。当前兜底取最后数字仍会把“答案是72，我检查了2次。”里的2当作答案；测试通过后仍须在真实生成结果中人工核对。这一轮不要求背诵测试框架或反复答PASS含义题。
+
+第四轮：准备加法数据（约5–10分钟，本地CPU）。运行已有prepare_arithmetic.py，输入是命令行参数，问题与标准答案都由程序生成，不下载数据、不调用模型或训练。--max-number 40指两个操作数分别取0到40（含边界），不是答案上限；--out指定生成目录；默认train/eval/test分别500/100/100条。采用固定seed便于复现，但本轮不要求掌握随机种子实现。
+
+train.jsonl用于训练，eval.jsonl是开发中用来比较与调整的验证集，test.jsonl留到方案确定后做最终测试，避免反复调参影响最终评价。JSONL表示每一行是一条JSON记录。本项目每条包含prompt消息列表与ground_truth标准答案字符串；例如演示记录（不是实际文件首行）为`{"prompt": [{"role": "user", "content": "计算 2 + 3。最后把答案写在 #### 后面。"}], "ground_truth": "5"}`。标准答案供后续评分，不是当前模型生成结果。manifest.json保存生成参数，帮助复现。
+
+在项目根目录Git Bash执行下方prepare_arithmetic命令。正常三行输出为train: 500、eval: 100、test: 100，表示记录条数而非分数；随后用VSCode打开生成的train.jsonl，提交三行输出与文件第一行原样内容。该目录重跑会覆盖同名生成文件，需保留既有数据时换--out目录。同一无序操作数对不跨拆分，仍属同一加法分布，不宣称复杂推理泛化已验证。
+
+第五轮：训练入口的基础数据检查（约3–5分钟）。先把生成记录接回RL流程：prompt问题发给模型生成回答，ground_truth留给评分函数；示例17+29的标准答案46，人工假设回答####46获正确性奖励1、####47获0。这两个回答只是讲解示例，不是本次模型生成。
+
+运行train_grpo.py的--dry-run会读train.jsonl，检查基础字段、消息结构和部分脚本参数，再退出。--model在此路径只显示名字，不下载或加载模型，不代表最终选型；--max-steps 5只设置展示的计划训练步数，dry-run实际更新0步。输出的数据条数/首条prompt/首条答案来自刚生成的文件，模型名称/组大小/批大小/步数来自命令选项或默认值，未实际执行生成和训练。组大小和批大小后续结合采样再详讲，本轮无需修改。提交数据检查到最后说明的输出。
+
+这一检查不调用评分函数，不重新计算全部加法答案，不验证拆分不重叠，也不导入或验证TRL/GPU配置；因此通过不等于模型可训练，或整份数据语义已验证。具体代码中的检查范围与训练前验收要分开。
+
+工程用途与名字边界：dry-run通常用于在正式执行前做预演/检查，具体执行范围由项目实现决定，不统一等于不更新参数或只跑一轮。本项目读取数据并检查基础结构后return，完全不进入模型计算。例如prompt误写成字符串时，可先在本地发现并修复再租卡；将17+29的标准答案误填成47仍可能通过当前检查，因为代码没有验证算术。
+
+| 检查方式 | 实际执行范围 | 参数是否更新 |
+|---|---|---|
+| 本项目 --dry-run | 数据与部分脚本参数检查，不加载模型 | 否 |
+| 仅前向的检查方案（说明概念，当前未提供独立模式） | 加载模型并计算输出/损失，可发现部分形状或显存问题 | 若无更新操作则否，且不能覆盖反传问题 |
+| 少量完整训练的短跑/冒烟测试 | 生成、奖励、损失、反传、优化器更新等真实链路 | 通常会更新；本课程2.6的5步短跑会更新 |
+
+真实框架例子：[Lightning fast_dev_run](https://lightning.ai/docs/pytorch/stable/core-api/trainer#fast_dev_run)可在fit时只跑一个训练批次和一个验证批次后退出，用于调试，不是本项目--dry-run的统一定义。[Transformers max_steps](https://huggingface.co/docs/transformers/main_classes/trainer)限制训练步数；开启正常训练并设置5步仍是实际训练。batch是数据批次，optimizer step是一次参数更新，epoch是遍历训练集一遍；梯度累积时多个batch才进行一次更新，不把含糊的“1轮”当成三者同义词。本轮无需安装这些框架或重复运行。
+
+命令汇总（按上述轮次逐条布置，不同时执行全部步骤）：
+
+```bash
+uv run --locked --group tokenizer --group torch-cpu python ./04-实验代码/test_rewards.py
+uv run --locked --group tokenizer --group torch-cpu python ./04-实验代码/prepare_arithmetic.py --out ./06-实验产物/01-数据/arithmetic --max-number 40
+uv run --locked --group tokenizer --group torch-cpu python ./04-实验代码/train_grpo.py --model Qwen/Qwen2.5-0.5B-Instruct --data ./06-实验产物/01-数据/arithmetic --max-steps 5 --dry-run
 ```
 三个 split 的无序操作数对不重叠，但来自相同加法任务分布；这不是复杂推理泛化评测。eval 是验证集，test 暂不使用。
 
+数据准备和基础检查提交后，用一个问题验收拆分用途（无需重跑）：根据正确率调整学习率，应看eval还是test，为什么？前置说明：eval用于开发中比较模型和调整设置，test保留在方案确定后的最终评估；即便不对test做反向传播，反复根据test成绩挑选方案也会间接适配它。回答后再判断是否进入2.4，不以运行成功代替该理解证据。训练计数术语按需复习见 [术语表](../02-参考资料/01-基础理论/05-术语表.md#训练次数数据批次与-rl-交互)，不额外设置重复手算关卡。
+
 ## 2.4 采样和判分（必须先做）
+本节先运行未经过本项目RL训练的初始模型，建立训练前基线，检查回答原文、提取结果和奖励是否对应，并判断组内是否存在有用的奖励差异。数据检查通过不代表模型一定需要或能够从当前任务获得RL提升。
+
+首轮先确认远程候选环境：延续已知单卡3090/4090选择，查看候选实例的GPU型号、显存与Linux镜像名称/版本。镜像是平台提供的预装系统与软件模板，可先看适配该GPU的PyTorch镜像；不确定时提交可选列表，由导师核对。暂不要求开机，服务商名称可补充但不作为通用指导的硬性前置。收到实际条件后再给依赖和运行步骤，以下评测命令须待模型与GPU环境验证后适配为uv入口，不在当前Windows CPU环境提前运行。原模型生成和基线结果在收到输出前保持待验证。
+
 ```bash
 python 04-实验代码/eval.py --data 06-实验产物/01-数据/arithmetic --model Qwen/Qwen2.5-0.5B-Instruct --limit 64 --out 06-实验产物/03-结果/base-greedy.jsonl
 python 04-实验代码/eval.py --data 06-实验产物/01-数据/arithmetic --model Qwen/Qwen2.5-0.5B-Instruct --limit 32 --samples 4 --out 06-实验产物/03-结果/base-sampled.jsonl
