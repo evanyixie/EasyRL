@@ -5,6 +5,12 @@ description = "Practice-first reinforcement learning lessons"
 requires-python = ">=3.12,<3.15"
 dependencies = []
 
+[project.optional-dependencies]
+gpu = [
+    "torch==2.12.1; sys_platform == 'linux' and python_version < '3.14'",
+    "accelerate>=1.10,<2",
+]
+
 [dependency-groups]
 torch-cpu = ["torch>=2.9,<3"]
 tokenizer = [
@@ -14,11 +20,21 @@ tokenizer = [
 
 [tool.uv]
 package = false
+conflicts = [[{ group = "torch-cpu" }, { extra = "gpu" }]]
 
 [tool.uv.sources]
-torch = { index = "pytorch-cpu" }
+torch = [
+    { index = "pytorch-cu130", extra = "gpu", marker = "sys_platform == 'linux' and python_version < '3.14'" },
+    { index = "pytorch-cpu", extra = "gpu", marker = "sys_platform != 'linux' or python_version >= '3.14'" },
+    { index = "pytorch-cpu", group = "torch-cpu" },
+]
 
 [[tool.uv.index]]
 name = "pytorch-cpu"
 url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
 explicit = true
