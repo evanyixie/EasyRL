@@ -81,6 +81,7 @@ EasyRL/
 │  ├─ core_math.py
 │  ├─ delayed_choice.py
 │  ├─ eval.py
+│  ├─ generate_demo.py
 │  ├─ prepare_arithmetic.py
 │  ├─ prepare_data.py
 │  ├─ rewards.py
