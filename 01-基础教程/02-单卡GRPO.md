@@ -223,10 +223,10 @@ uv run --locked --group tokenizer --group torch-cpu python ./04-实验代码/tra
 
 ```bash
 cd /root/EasyRL
-uv run --locked --extra gpu --group tokenizer python ./04-实验代码/generate_demo.py --model /root/autodl-tmp/huggingface/hub/models--Qwen--Qwen2.5-0.5B-Instruct/snapshots/7ae557604adf67be50417f59c2c2f167def9a775
+bash ./04-实验代码/remote.sh generate
 ```
 
-`--model`是本地目录选项，不是要重新下载的仓库名；缓存路径不同则替换为实际下载输出。`--text`默认问题为“计算17+29，最后把答案写在####后面”，可通过命令选项修改，无需改代码。`--max-new-tokens`默认128，是新生成token的数量上限。依赖已安装时也可直接使用`.venv/bin/python`运行同一脚本，避免uv发起环境同步；脚本的模型加载使用local_files_only=True。
+先按[远程环境入口](../02-参考资料/02-环境与数据/02-TRL环境.md#远程linux统一入口)初始化用户配置并确认环境。入口自动读取缓存路径和模型revision，检查Python3.12后直接调用.venv解释器，绝不运行uv同步或自动重建环境。`--text`默认问题为“计算17+29，最后把答案写在####后面”，可追加命令选项修改。`--max-new-tokens`默认128，是新生成token的数量上限。底层generate_demo.py的`--model`接收本地目录；加载设置local_files_only=True。
 
 提交device、input_token_count、generated_token_count和answer。device应为CUDA设备，模型加载和文本生成成功是本轮链路通过标准；算术正确性、格式合规和是否截断另行评价，不能以本例通过替代数据集评测。首次运行可能出现编译或生成配置警告，需结合完整日志判断，不把警告一律判为失败。
 本节先运行未经过本项目RL训练的初始模型，建立训练前基线，检查回答原文、提取结果和奖励是否对应，并判断组内是否存在有用的奖励差异。数据检查通过不代表模型一定需要或能够从当前任务获得RL提升。

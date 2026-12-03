@@ -9,6 +9,7 @@
 README.md、AGENTS.md、requirements.txt、pyproject.toml、uv.lock、.python-version 保留工具约定名称；Python 脚本保留英文标识符，便于导入与执行。其余新增文档遵循编号与中文命名。
 
 Python 环境和依赖统一使用 uv；当前 tokenizer 实验与后续远程 GPU 环境的范围及命令见 [环境说明](02-参考资料/02-环境与数据/02-TRL环境.md)。
+远程Linux安装、检查、下载与生成统一使用 [remote.sh](04-实验代码/remote.sh)；持久化配置模板为 [remote.env.example](04-实验代码/remote.env.example)。
 
 ## 完整项目结构
 ```text
@@ -82,6 +83,9 @@ EasyRL/
 │  ├─ delayed_choice.py
 │  ├─ eval.py
 │  ├─ generate_demo.py
+│  ├─ remote.sh
+│  ├─ remote.env.example
+│  ├─ test_remote.py
 │  ├─ prepare_arithmetic.py
 │  ├─ prepare_data.py
 │  ├─ rewards.py

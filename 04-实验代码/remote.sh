@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+# 远程Linux入口：持久化配置、检查版本、显式安装；实验运行不触发uv同步。
+set -euo pipefail
+task_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+project_dir="$(cd -- "$task_dir/.." && pwd)"
+config_file="${XDG_CONFIG_HOME:-$HOME/.config}/easyrl/remote.env"
+action="${1:-help}"
+if (($#)); then shift; fi
+cd -- "$project_dir"
+
+if [[ "$action" == help ]]; then
+    echo '用法：bash 04-实验代码/remote.sh init|sync|repair|check|generate|download|pull'
+    echo 'init写入用户配置；sync只同步匹配版本的环境；repair允许重建错误版本环境。'
+    echo 'check检查导入和GPU；generate运行已安装环境；download/pull按配置启用加速。'
+    exit 0
+fi
+if [[ "$action" == init ]]; then
+    mkdir -p -- "$(dirname -- "$config_file")"
+    if [[ -e "$config_file" ]]; then
+        echo "保留已有配置：$config_file"
+    else
+        cp -- "$task_dir/remote.env.example" "$config_file"
+        chmod 600 "$config_file"
+        echo "已创建配置：$config_file"
+    fi
+    exit 0
+fi
+if [[ ! -f "$config_file" ]]; then
+    echo '尚无用户配置，请先执行 remote.sh init。' >&2
+    exit 1
+fi
+# 仅加载用户自己保存的配置；不修改.bashrc或全局解释器。
+set -a
+source "$config_file"
+set +a
+export PATH="$HOME/.local/bin:$PATH"
+export UV_PYTHON_DOWNLOADS=never
+: "${EASYRL_PYTHON:?用户配置缺少EASYRL_PYTHON}"
+: "${EASYRL_PYTHON_VERSION:?用户配置缺少EASYRL_PYTHON_VERSION}"
+: "${HF_HOME:?用户配置缺少HF_HOME}"
+: "${EASYRL_MODEL_REVISION:?用户配置缺少EASYRL_MODEL_REVISION}"
+if [[ "$EASYRL_PYTHON_VERSION" != 3.12 ]]; then
+    echo '当前远程实验仅验证Python3.12，拒绝使用其他次版本。' >&2
+    exit 1
+fi
+version_of() { "$1" -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")'; }
+require_env() {
+    if [[ ! -x .venv/bin/python ]]; then
+        echo '缺少项目环境，请先执行remote.sh sync。' >&2; exit 1
+    fi
+    if [[ "$(version_of .venv/bin/python)" != "$EASYRL_PYTHON_VERSION" ]]; then
+        echo '项目环境版本不符，已停止；确认后使用remote.sh repair修复。' >&2; exit 1
+    fi
+}
+enable_acceleration() {
+    if [[ "${EASYRL_ACCELERATE:-0}" == 1 ]]; then
+        if [[ ! -f /etc/network_turbo ]]; then
+            echo '未找到平台加速脚本；请修改用户配置EASYRL_ACCELERATE=0或检查平台。' >&2
+            exit 1
+        fi
+        # 平台脚本可能读取未定义变量，完成加载后恢复严格检查。
+        set +u
+        source /etc/network_turbo
+        set -u
+    fi
+}
+case "$action" in
+    sync|repair)
+        if [[ ! -x "$EASYRL_PYTHON" ]] || [[ "$(version_of "$EASYRL_PYTHON")" != "$EASYRL_PYTHON_VERSION" ]]; then
+            echo "基础解释器不存在或不是Python3.12：$EASYRL_PYTHON" >&2; exit 1
+        fi
+        if [[ -d .venv && "$action" != repair ]]; then require_env; fi
+        if [[ "$action" == repair ]]; then
+            echo '显式修复：uv可能重建.venv；数据盘缓存和模型保持原位。'
+        fi
+        # 国内软件源不使用学术代理。变更只作用于当前脚本进程。
+        unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY all_proxy ALL_PROXY
+        uv sync --locked --python "$EASYRL_PYTHON" --extra gpu --group tokenizer
+        require_env
+        .venv/bin/python --version
+        ;;
+    check)
+        require_env
+        .venv/bin/python - <<'PY'
+import torch
+import transformers
+import accelerate
+print('PyTorch:', torch.__version__)
+print('Transformers:', transformers.__version__)
+print('Accelerate:', accelerate.__version__)
+print('CUDA build:', torch.version.cuda)
+print('CUDA available:', torch.cuda.is_available())
+if torch.version.cuda != '13.0':
+    raise SystemExit('CUDA构建与已验证配置不符，请先检查环境。')
+if torch.cuda.is_available():
+    print('GPU:', torch.cuda.get_device_name(0))
+    print('GPU result:', (torch.ones(3, device='cuda') + 1).cpu())
+else:
+    print('未执行GPU运算；无卡模式下正常，有卡模式下需要排查。')
+PY
+        ;;
+    generate)
+        require_env
+        model_path="$HF_HOME/hub/models--Qwen--Qwen2.5-0.5B-Instruct/snapshots/$EASYRL_MODEL_REVISION"
+        exec .venv/bin/python "$task_dir/generate_demo.py" --model "$model_path" "$@"
+        ;;
+    download)
+        require_env
+        enable_acceleration
+        .venv/bin/python - <<'PY'
+import os
+from huggingface_hub import snapshot_download
+path = snapshot_download(
+    repo_id='Qwen/Qwen2.5-0.5B-Instruct',
+    revision=os.environ['EASYRL_MODEL_REVISION'],
+    allow_patterns=['*.json', '*.safetensors', 'merges.txt', 'vocab.json'],
+)
+print('模型缓存路径:', path)
+PY
+        ;;
+    pull)
+        enable_acceleration
+        timeout 40s git -c http.version=HTTP/1.1 pull --ipv4 --ff-only
+        git log -1 --oneline
+        ;;
+    *) echo "未知操作：$action" >&2; exit 2 ;;
+esac

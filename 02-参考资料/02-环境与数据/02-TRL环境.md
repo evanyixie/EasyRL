@@ -1,5 +1,34 @@
 # Python 与 TRL 环境：使用 uv，按需安装
-更新：2026-11-27。第 0 章和 1.1–1.6 的标准库练习无需第三方依赖。
+更新：2026-12-03。第 0 章和 1.1–1.6 的标准库练习无需第三方依赖。
+
+## 远程Linux统一入口
+
+远程Python使用已验证的3.12，本地Windows现有3.14保留。根目录.python-version是本地默认，不应让远程命令隐式采用它。远程操作统一从remote.sh进入：运行阶段直接使用.venv/bin/python，不执行uv run；安装阶段显式指定用户配置的Python3.12，使用锁文件和GPU依赖选项。脚本不同操作均自动加载持久化配置，无需每次输入export。
+
+首次在远程/root/EasyRL执行：
+
+```bash
+bash ./04-实验代码/remote.sh init
+```
+
+此操作仅将仓库remote.env.example复制到`~/.config/easyrl/remote.env`，不覆盖已有文件。需改变路径时编辑此用户文件，不复制多份配置。用户文件与代码/环境在系统盘上，随系统盘镜像保存；数据盘缓存仍需单独迁移。模板指定/root/miniconda3/bin/python，脚本先核对实际版本，不假设路径一定存在。UV_CACHE_DIR、HF_HOME、UV_LINK_MODE、超时、Xet开关及模型revision在此文件维护。代理仅在pull/download操作的子进程按EASYRL_ACCELERATE启用，不写入全局.bashrc、不要求手动开关。
+
+| 命令后缀 | 功能与影响 |
+|---|---|
+| `sync` | 显式Python3.12同步依赖；已有环境版本错误则停止 |
+| `repair` | 明确允许uv重建错误版本.venv；保留数据盘缓存和模型，运行前说明影响 |
+| `check` | 检查版本、导入与CUDA；有GPU时做运算，无卡时说明跳过 |
+| `generate` | 检查解释器后运行单条本地生成，不同步依赖、不下载模型 |
+| `download` | 按配置启用平台加速，下载固定revision模型 |
+| `pull` | 按配置启用加速，最多40秒拉取代码；不自动清理工作区或stash |
+
+以上后缀统一加在`bash ./04-实验代码/remote.sh`后。此入口仅覆盖当前已配置的推理实验，不宣称TRL训练栈已配置。执行前版本检查或文件缺失时停止并提交输出，禁止用裸uv run绕过保护。更新模板不自动改用户配置，如新增字段须明确迁移说明。
+
+### 2026-12-03解释器切换事故与修复
+
+助手给出的生成命令未固定Python。用户日志显示Using CPython3.14.8、Removed virtual environment、Creating virtual environment，说明uv按项目默认版本替换了原3.12环境。这是助手操作及教材命令审校失误，不是学习者错误，也不是普通缓存刷新或仅换源导致下载。此前“可能因换源重装”的推测已由实际日志纠正。
+
+影响：原.venv被重建、依赖重新下载；模型缓存位于数据盘，日志未显示被删除。当前3.12环境是否恢复待用户提交，不把历史GPU检查当成事故后的验证。初始化用户配置后明确执行remote.sh repair恢复，再执行remote.sh check；缓存可复用但不保证所有中断文件均可续传。现有镜像不因运行中环境被替换而自动改变，不需删除旧镜像；修复验证前不要用错误环境覆盖镜像。
 
 ## 工具与文件
 2026-12-03 镜像与学术加速补充：当前依赖已安装、主要库导入通过，暂无GPU时可先关机保存第一版环境镜像，注明GPU运算/模型生成/训练待验证。系统盘中的/root/EasyRL及.venv随镜像保存，/root/autodl-tmp中的模型/uv缓存不保存。官方说明：https://api.autodl.com/docs/image/ 。GitHub/HuggingFace连接慢优先参考平台官方学术加速：https://www.autodl.com/docs/network_turbo/ ，终端执行source /etc/network_turbo，随后在同一终端运行下载命令；不需要时unset http_proxy https_proxy，不默认永久开启，不声称已测速或保证稳定。

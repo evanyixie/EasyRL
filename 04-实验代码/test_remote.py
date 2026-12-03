@@ -1,0 +1,57 @@
+"""入口保护检查；使用临时目录和假解释器，不安装依赖或修改真实.venv。"""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import sys
+
+
+def main():
+    bash = sys.argv[1] if len(sys.argv) > 1 else shutil.which("bash")
+    if not bash:
+        raise SystemExit("需要Bash")
+    source = Path(__file__).with_name("remote.sh")
+    with tempfile.TemporaryDirectory(prefix="easyrl-remote-test-") as directory:
+        root = Path(directory)
+        scripts = root / "scripts"
+        scripts.mkdir()
+        entry = scripts / "remote.sh"
+        shutil.copyfile(source, entry)
+        shutil.copyfile(source.with_name("remote.env.example"), scripts / "remote.env.example")
+        config_dir = root / "config"
+        env = dict(os.environ, XDG_CONFIG_HOME=config_dir.as_posix())
+
+        def run(*args):
+            return subprocess.run([bash, entry.as_posix(), *args], env=env,
+                                  capture_output=True, text=True, encoding="utf-8")
+
+        result = run("init")
+        assert result.returncode == 0, (result.stdout, result.stderr)
+        config = config_dir / "easyrl" / "remote.env"
+        config.write_text(config.read_text() + "\n# retained\n", encoding="utf-8")
+        assert run("init").returncode == 0
+        assert "# retained" in config.read_text()
+
+        interpreter = root / ".venv" / "bin" / "python"
+        interpreter.parent.mkdir(parents=True)
+        interpreter.write_text("#!/usr/bin/env bash\necho 3.14\n", encoding="utf-8")
+        interpreter.chmod(0o755)
+        base = root / "base-python"
+        base.write_text("#!/usr/bin/env bash\necho 3.12\n", encoding="utf-8")
+        base.chmod(0o755)
+        with config.open("a", encoding="utf-8") as file:
+            file.write(f"EASYRL_PYTHON='{base.as_posix()}'\n")
+        before = interpreter.read_bytes()
+        for action in ("generate", "sync", "check", "download"):
+            result = run(action)
+            assert result.returncode != 0, (action, result.stdout, result.stderr)
+            assert "版本不符" in result.stderr, (action, result.stderr)
+            assert interpreter.read_bytes() == before
+        result = run("unknown")
+        assert result.returncode == 2
+        print("PASS: 用户配置不覆盖；错误版本阻止生成/同步/检查/下载且不改环境；未知操作拒绝。")
+
+
+if __name__ == "__main__":
+    main()
