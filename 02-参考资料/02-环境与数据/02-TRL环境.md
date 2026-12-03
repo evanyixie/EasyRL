@@ -2,6 +2,8 @@
 更新：2026-11-27。第 0 章和 1.1–1.6 的标准库练习无需第三方依赖。
 
 ## 工具与文件
+2026-12-03 下载源调整：默认PyPI使用清华镜像`https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple/`，PyTorch仍使用专用CPU/cu130索引。锁文件已重新生成，不能只修改配置而沿用旧锁。用户cuBLAS目标文件20MiB范围测速约9.7MiB/s，完整依赖安装仍待确认。远程GitHub连接超时时，通过JupyterLab同时上传pyproject.toml和uv.lock。无卡模式可安装GPU依赖，GPU检查需切回有卡模式；检查通过即可先保存环境镜像，模型缓存位于数据盘、不进入镜像。
+
 uv 能管理 Python 版本、虚拟环境、依赖和锁文件；不是只能安装包。`.venv` 仍是虚拟环境，只是交由 uv 管理。
 
 | 文件 | 分工 |
