@@ -50,6 +50,12 @@ def main():
             assert interpreter.read_bytes() == before
         result = run("unknown")
         assert result.returncode == 2
+        result = run('repair')
+        assert result.returncode == 2 and '--confirm-rebuild' in result.stderr
+        assert interpreter.read_bytes() == before
+        # 状态诊断不依赖配置或安装，恢复镜像后可先只读检查。
+        config.unlink()
+        assert run('status').returncode == 0
         print("PASS: 用户配置不覆盖；错误版本阻止生成/同步/检查/下载且不改环境；未知操作拒绝。")
 
 

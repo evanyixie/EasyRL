@@ -9,9 +9,18 @@ if (($#)); then shift; fi
 cd -- "$project_dir"
 
 if [[ "$action" == help ]]; then
-    echo '用法：bash 04-实验代码/remote.sh init|sync|repair|check|generate|download|pull'
+    echo '用法：bash 04-实验代码/remote.sh status|init|sync|repair|check|generate|download|data|validate|eval|pull'
     echo 'init写入用户配置；sync只同步匹配版本的环境；repair允许重建错误版本环境。'
     echo 'check检查导入和GPU；generate运行已安装环境；download/pull按配置启用加速。'
+    exit 0
+fi
+if [[ "$action" == status ]]; then
+    echo "项目：$project_dir"
+    echo "用户配置：$config_file"
+    git log -1 --oneline || true
+    if [[ -x .venv/bin/python ]]; then .venv/bin/python --version; else echo '项目环境不存在'; fi
+    if [[ -f "$config_file" ]]; then echo '用户配置已存在'; else echo '用户配置尚未初始化'; fi
+    echo '只读检查完成，未安装或重建环境。'
     exit 0
 fi
 if [[ "$action" == init ]]; then
@@ -35,6 +44,9 @@ source "$config_file"
 set +a
 export PATH="$HOME/.local/bin:$PATH"
 export UV_PYTHON_DOWNLOADS=never
+# 不允许继承其他项目的解释器/环境位置或Python注入路径。
+unset PYTHONHOME PYTHONPATH VIRTUAL_ENV UV_PYTHON UV_SYSTEM_PYTHON UV_CONFIG_FILE
+export UV_PROJECT_ENVIRONMENT="$project_dir/.venv"
 : "${EASYRL_PYTHON:?用户配置缺少EASYRL_PYTHON}"
 : "${EASYRL_PYTHON_VERSION:?用户配置缺少EASYRL_PYTHON_VERSION}"
 : "${HF_HOME:?用户配置缺少HF_HOME}"
@@ -71,6 +83,10 @@ case "$action" in
         fi
         if [[ -d .venv && "$action" != repair ]]; then require_env; fi
         if [[ "$action" == repair ]]; then
+            if [[ "${1:-}" != --confirm-rebuild ]]; then
+                echo '修复可能重建.venv；先核对旧镜像恢复方案。确需重建时加--confirm-rebuild。' >&2
+                exit 2
+            fi
             echo '显式修复：uv可能重建.venv；数据盘缓存和模型保持原位。'
         fi
         # 国内软件源不使用学术代理。变更只作用于当前脚本进程。
@@ -103,6 +119,19 @@ PY
         require_env
         model_path="$HF_HOME/hub/models--Qwen--Qwen2.5-0.5B-Instruct/snapshots/$EASYRL_MODEL_REVISION"
         exec .venv/bin/python "$task_dir/generate_demo.py" --model "$model_path" "$@"
+        ;;
+    data)
+        require_env
+        exec .venv/bin/python "$task_dir/prepare_arithmetic.py" "$@"
+        ;;
+    validate)
+        require_env
+        exec .venv/bin/python "$task_dir/validate_data.py" "$@"
+        ;;
+    eval)
+        require_env
+        model_path="$HF_HOME/hub/models--Qwen--Qwen2.5-0.5B-Instruct/snapshots/$EASYRL_MODEL_REVISION"
+        exec .venv/bin/python "$task_dir/eval.py" --model "$model_path" "$@"
         ;;
     download)
         require_env

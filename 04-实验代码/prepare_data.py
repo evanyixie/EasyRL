@@ -175,6 +175,9 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=42)
     args = ap.parse_args()
 
+    if os.path.isdir(args.out) and os.listdir(args.out):
+        ap.error('输出目录非空，请指定新目录，避免覆盖已评测的数据')
+
     if args.train_size < 0 or args.eval_size < 1:
         ap.error("train-size 必须非负，eval-size 必须为正")
 
@@ -206,11 +209,7 @@ def main() -> None:
     print("\n样例（train 第一条）：")
     print(json.dumps(sample, ensure_ascii=False, indent=2)[:600])
 
-    print(
-        "\n下一步（仅 TRL JSONL 可使用以下脚本；verl 请读取 train/val/test.parquet）：\n"
-        f"  训练  python 04-实验代码/train_grpo.py --model ./models/qwen05 --data {args.out} --output 06-实验产物/02-训练/exp1\n"
-        f"  评测  python 04-实验代码/eval.py --data {args.out} --model ./models/qwen05"
-    )
+    print('\n先审查样本、划分和奖励，再运行基线；训练入口就绪状态见TRL环境说明。')
 
 
 if __name__ == "__main__":

@@ -22,6 +22,9 @@ import math
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from rewards import answers_match, extract_final_number  # noqa: E402
+from rewards import format_reward
+from experiment_io import metadata, sha256, write_json
+from pathlib import Path
 
 
 def parse_args():
@@ -34,6 +37,8 @@ def parse_args():
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--max-new-tokens", type=int, default=512)
     ap.add_argument("--temperature", type=float, default=1.0)
+    ap.add_argument("--top-p", type=float, default=1.0)
+    ap.add_argument("--top-k", type=int, default=0)
     ap.add_argument("--batch-size", type=int, default=8)
     ap.add_argument("--out", default=None, help="把逐条结果写到这个 jsonl")
     return ap.parse_args()
@@ -63,6 +68,12 @@ def majority(values):
 
 def main():
     args = parse_args()
+    if not math.isfinite(args.top_p) or not 0 < args.top_p <= 1 or args.top_k < 0:
+        raise SystemExit('top-p必须在(0,1]，top-k必须非负')
+    if not Path(args.model).is_dir():
+        raise SystemExit('请指定已下载的本地模型目录；评估不隐式下载模型')
+    if not args.out or Path(args.out).exists() or Path(args.out + '.meta.json').exists():
+        raise SystemExit('请通过--out指定尚不存在的结果文件，避免丢失或覆盖实验记录')
     if not math.isfinite(args.temperature) or args.temperature <= 0:
         raise SystemExit("temperature 必须是正有限数")
     if min(args.samples, args.batch_size, args.max_new_tokens) < 1 or args.limit < 0:
@@ -82,10 +93,13 @@ def main():
     decode_name = '贪心解码' if args.samples == 1 else '随机采样并投票'
     print(f"{split_name} {len(rows)} 条，每题 {args.samples} 条回答（{decode_name}）")
 
-    tokenizer = AutoTokenizer.from_pretrained(args.model, padding_side="left")
+    tokenizer = AutoTokenizer.from_pretrained(args.model, padding_side="left", local_files_only=True)
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
-    model = AutoModelForCausalLM.from_pretrained(args.model, torch_dtype="auto", device_map="auto")
+    if not torch.cuda.is_available():
+        raise SystemExit('本评估入口需要GPU；无卡时仅检查环境和数据')
+    model = AutoModelForCausalLM.from_pretrained(args.model, dtype=torch.float16,
+                                               local_files_only=True).to('cuda')
     model.eval()
 
     results = []
@@ -100,7 +114,7 @@ def main():
             for r in batch
         ]
         # apply_chat_template 已添加模型需要的特殊标记，分词时不再重复添加。
-        inputs = tokenizer(texts, return_tensors="pt", padding=True, truncation=True,
+        inputs = tokenizer(texts, return_tensors="pt", padding=True, truncation=False,
                            add_special_tokens=False).to(model.device)
         with torch.no_grad():
             out = model.generate(
@@ -108,6 +122,9 @@ def main():
                 max_new_tokens=args.max_new_tokens,
                 do_sample=args.samples > 1,
                 temperature=args.temperature if args.samples > 1 else None,
+                top_p=args.top_p if args.samples > 1 else None,
+                top_k=args.top_k if args.samples > 1 else None,
+                num_beams=1,
                 num_return_sequences=args.samples,
                 pad_token_id=tokenizer.pad_token_id,
             )
@@ -121,7 +138,7 @@ def main():
             ok = answers_match(pred, row.get("ground_truth"))
             sample_scores = [answers_match(p, row.get("ground_truth")) for p in preds]
             sample_correct += sum(sample_scores)
-            format_correct += sum(bool(re.search(r"####\s*[-+]?\$?[\d,]*\.?\d+", c)) for c in comps)
+            format_correct += sum(score > 0 for score in format_reward(comps))
             same_reward_groups += int(len(set(sample_scores)) == 1)
             # Determine EOS termination from token IDs, not decoded character length.
             eos = model.generation_config.eos_token_id
@@ -162,8 +179,13 @@ def main():
             for r in results:
                 f.write(json.dumps(r, ensure_ascii=False) + "\n")
         print(f"逐条结果写到 {args.out}")
-        with open(args.out + ".meta.json", "w", encoding="utf-8") as f:
-            json.dump(vars(args), f, ensure_ascii=False, indent=2)
+        write_json(args.out + '.meta.json', metadata(args,
+            data_sha256=sha256(os.path.join(args.data, f'{args.split}.jsonl')),
+            model_path=str(Path(args.model).resolve()),
+            generation_config=model.generation_config.to_dict(),
+            metrics={'correct': correct, 'total': len(results), 'accuracy': acc,
+                     'sample_accuracy': sample_correct/count, 'format_rate': format_correct/count,
+                     'no_eos_rate': truncated/count, 'same_reward_group_rate': same_reward_groups/len(results)}))
 
     wrong = [r for r in results if not r["correct"]]
     if wrong:

@@ -6,7 +6,7 @@
     真正训练需要按实际远程GPU配置依赖，见项目的TRL环境说明。
 
 用法：
-    uv run python 04-实验代码/train_grpo.py --model ./models/qwen05 --data ./06-实验产物/01-数据/gsm8k_trl \
+    .venv/bin/python 04-实验代码/train_grpo.py --model ./models/qwen05 --data ./06-实验产物/01-数据/gsm8k_trl \
         --output 06-实验产物/02-训练/exp1 --num-generations 8 --max-steps 200
 
 先验证数据不看训练：
@@ -38,6 +38,9 @@ def parse_args():
     ap.add_argument("--max-completion-length", type=int, default=512)
     ap.add_argument("--max-steps", type=int, default=200)
     ap.add_argument("--beta", type=float, default=0.0, help="KL 系数，0 表示不加")
+    ap.add_argument("--loss-type", choices=['grpo', 'dapo', 'dr_grpo'], default='grpo')
+    ap.add_argument("--scale-rewards", choices=['group', 'batch', 'none'], default='group')
+    ap.add_argument("--temperature", type=float, default=1.0)
     ap.add_argument("--epsilon-high", type=float, default=None, help="概率比裁剪上界的增量；设置此项不代表启用整套 DAPO")
     ap.add_argument("--format-weight", type=float, default=0.0, help="格式奖励权重，起步关闭")
     ap.add_argument("--resume-from-checkpoint", default=None)
@@ -116,6 +119,12 @@ def build_config(args):
         seed=args.seed,
         report_to=args.report_to,
         gradient_checkpointing=True,
+        loss_type=args.loss_type,
+        scale_rewards=False if args.scale_rewards == 'none' else args.scale_rewards,
+        temperature=args.temperature,
+        top_p=1.0,
+        top_k=0,
+        use_vllm=False,
     )
     if args.epsilon_high is not None:
         desired["epsilon_high"] = args.epsilon_high
@@ -130,6 +139,12 @@ def build_config(args):
 
 def main():
     args = parse_args()
+    if not math.isfinite(args.temperature) or args.temperature <= 0:
+        raise SystemExit('temperature必须为正有限数')
+    if args.epsilon_high is not None and (not math.isfinite(args.epsilon_high) or args.epsilon_high <= 0):
+        raise SystemExit('epsilon-high必须为正有限数')
+    if args.resume_from_checkpoint:
+        raise SystemExit('断点续训尚未核验，当前不接受此选项，以免混用实验配置')
     if min(args.num_generations, args.batch_size, args.grad_accum, args.max_steps) < 1 or args.num_generations < 2:
         raise SystemExit("组大小至少为 2，批大小/累积/步数必须为正")
     if (args.max_completion_length < 1 or not math.isfinite(args.learning_rate)
@@ -156,6 +171,17 @@ def main():
         print("上方参数仅作展示；本检查不验证答案正确性、数据拆分、TRL配置或GPU兼容性。")
         return
 
+    # 在训练依赖正式进入锁文件前，不允许临时pip安装后直接开跑。
+    import tomllib
+    from pathlib import Path
+    project = tomllib.loads((Path(__file__).resolve().parent.parent / 'pyproject.toml').read_text(encoding='utf-8'))
+    if 'train' not in project.get('dependency-groups', {}):
+        raise SystemExit('当前锁文件仅覆盖推理环境。训练候选代码待2.5后锁定train依赖并验证，不执行训练。')
+    if not Path(args.model).is_dir():
+        raise SystemExit('训练要求已下载的本地模型目录')
+    if Path(args.output).exists() and any(Path(args.output).iterdir()):
+        raise SystemExit('输出目录非空，请使用新的实验目录')
+
     try:
         import torch
         from datasets import Dataset
@@ -163,7 +189,7 @@ def main():
         from trl import GRPOTrainer
     except ImportError as exc:
         raise SystemExit(
-            f"缺依赖：{exc}\n装一遍：pip install \"trl[math_verify]\" transformers datasets accelerate peft"
+            f"缺依赖：{exc}\n停止训练；按已锁定的训练环境入口安装，不临时pip混装。"
         )
 
     from rewards import accuracy_reward, format_reward, strict_format_reward
@@ -171,12 +197,15 @@ def main():
     config = build_config(args)
 
     if not torch.cuda.is_available():
-        raise SystemExit("没有检测到 GPU。训练需要显卡，评测可以用 eval.py 在 CPU 上跑小样本")
+        raise SystemExit("没有检测到 GPU，训练未启动")
 
-    tokenizer = AutoTokenizer.from_pretrained(args.model)
+    tokenizer = AutoTokenizer.from_pretrained(args.model, local_files_only=True, padding_side='left')
+    if tokenizer.pad_token_id is None:
+        tokenizer.pad_token = tokenizer.eos_token
     model = AutoModelForCausalLM.from_pretrained(
         args.model,
-        torch_dtype=torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16,
+        dtype=torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16,
+        local_files_only=True,
     )
 
     peft_config = None
@@ -196,7 +225,9 @@ def main():
     import inspect
 
     sig = inspect.signature(GRPOTrainer.__init__).parameters
-    tokenizer_key = "processing_class" if "processing_class" in sig else "tokenizer"
+    if 'processing_class' not in sig:
+        raise SystemExit('TRL接口不匹配：需要processing_class；不自动猜测旧接口')
+    tokenizer_key = 'processing_class'
 
     reward_funcs = [accuracy_reward]
     if args.format_weight > 0:

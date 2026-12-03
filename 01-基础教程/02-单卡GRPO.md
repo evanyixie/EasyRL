@@ -234,10 +234,10 @@ bash ./04-实验代码/remote.sh generate
 首轮先确认远程候选环境：延续已知单卡3090/4090选择，查看候选实例的GPU型号、显存与Linux镜像名称/版本。镜像是平台提供的预装系统与软件模板，可先看适配该GPU的PyTorch镜像；不确定时提交可选列表，由导师核对。暂不要求开机，服务商名称可补充但不作为通用指导的硬性前置。收到实际条件后再给依赖和运行步骤，以下评测命令须待模型与GPU环境验证后适配为uv入口，不在当前Windows CPU环境提前运行。原模型生成和基线结果在收到输出前保持待验证。
 
 ```bash
-python 04-实验代码/eval.py --data 06-实验产物/01-数据/arithmetic --model Qwen/Qwen2.5-0.5B-Instruct --limit 64 --out 06-实验产物/03-结果/base-greedy.jsonl
-python 04-实验代码/eval.py --data 06-实验产物/01-数据/arithmetic --model Qwen/Qwen2.5-0.5B-Instruct --limit 32 --samples 4 --out 06-实验产物/03-结果/base-sampled.jsonl
+bash ./04-实验代码/remote.sh validate --data 06-实验产物/01-数据/arithmetic --arithmetic
+bash ./04-实验代码/remote.sh eval --data 06-实验产物/01-数据/arithmetic --limit 8 --batch-size 1 --max-new-tokens 128 --out 06-实验产物/03-结果/base-greedy-8.jsonl
 ```
-第一条是贪心准确率；第二条会输出采样单条正确率、投票正确率和同分组比例，不能把投票分与贪心分直接比较。读全部候选，检查提取器是否误判、是否截断。几乎全错则降难度/检查输出；几乎全对则提高任务难度或迁移 GSM8K，不为让曲线好看强行训练。
+第一条只审查数据，第二条才运行8题GPU贪心基线，两项分轮提交。若远程没有本地生成的数据，先用remote.sh data生成到新目录，不覆盖已评测数据。8题先验证链路与阅读完整回答，不估计总体性能。之后使用固定32题、samples=4、batch-size=1、temperature=1、top-p=1、top-k=0做采样诊断，并指定新--out；每题4条回答与标准答案逐一对应，记录正确率/格式率/同分组率/未检测到EOS比例。读全部候选，不能把投票分与贪心分直接比较。近乎全错先检查提取、截断和题目；近乎全对再提高难度，不为曲线强行训练。模型内置generation_config有时默认top_k=20，当前程序显式覆盖为0，避免口头声称全分布采样却实际截断分布。
 
 ## 2.5 串起 GRPO 的一次更新
 助手给同一道题的四个候选与奖励，逐轮检查判分、组内均值、优势符号和更新方向。回顾 1.6 的全同分情形。
@@ -246,16 +246,13 @@ python 04-实验代码/eval.py --data 06-实验产物/01-数据/arithmetic --mod
 
 ## 2.6 短跑和训练
 进入本节前检查：2.1 的 token/log probability 实验、2.2 的自动求导练习、2.3–2.4 的奖励与基线检查、1.7 的 old/ref、裁剪、KL 和 mask 概念均有提交证据。欠缺哪项先补哪项，不要求提前独立实现整套算法。
-先预测正确率和格式率的变化。
-```bash
-python 04-实验代码/train_grpo.py --model Qwen/Qwen2.5-0.5B-Instruct --data 06-实验产物/01-数据/arithmetic --output 06-实验产物/02-训练/smoke --max-steps 5 --format-weight 0
-python 04-实验代码/train_grpo.py --model Qwen/Qwen2.5-0.5B-Instruct --data 06-实验产物/01-数据/arithmetic --output 06-实验产物/02-训练/base --max-steps 100 --format-weight 0
-```
-5 步仅验链路，不证明效果。正式实验从原模型重新开始。100 步是起点，不保证涨分；按耗时和诊断决定是否继续。显存不足先缩长度、批量等，并同时检查组大小整除约束；需要 LoRA 再启用 `--use-lora`。断点恢复用 `--resume-from-checkpoint 06-实验产物/02-训练/base/checkpoint-...`。
+当前train_grpo.py是候选实现，dry-run可用；TRL/datasets/PEFT尚未进入训练锁定组，因此真实训练会明确停止。不得按旧requirements.txt临时安装。进入本节后助手须选择兼容当前Python/torch/transformers的TRL版本，提交train组与锁文件，增加remote.sh训练入口并核对GRPOConfig字段；不要求学习者自行猜版本。
+
+首轮配置建议G=4、每卡batch=4、长度128、max-steps=5、格式权重0、beta=0、use_vllm=False，loss_type=grpo、scale_rewards=group明确写出；这只是待实测起点，不承诺24GB必然足够。实际生成批量需按选定TRL版本检查整除关系。短跑检查有限loss/奖励/梯度、采样原文、参数更新、显存峰值、保存再加载；五步不是效果证明。完整保存重载通过后再延长训练，正式对照从同一初始权重开始。LoRA与断点恢复须单独验证，当前不默认启用，尤其不能把adapter目录当独立完整模型。
 
 ## 2.7 前后同口径评测
 ```bash
-python 04-实验代码/eval.py --data 06-实验产物/01-数据/arithmetic --model 06-实验产物/02-训练/base/final --limit 64 --out 06-实验产物/03-结果/after-greedy.jsonl
+bash ./04-实验代码/remote.sh eval --data 06-实验产物/01-数据/arithmetic --model 06-实验产物/02-训练/base/final --limit 8 --batch-size 1 --max-new-tokens 128 --out 06-实验产物/03-结果/after-greedy-8.jsonl
 ```
 比较同题、同生成长度、同贪心设置的前后结果。结合正确率、格式率、长度、截断、同分组诊断及至少 10 条完整样本分析。小样本差异只算线索；失败也可通过诊断验收。
 本项目的 `--dry-run` 主要检查数据及脚本层参数，不加载模型，也不验证 TRL 配置兼容、GPU 或训练链路。配置与硬件须另做检查，不能把 dry-run 成功当作训练可用。

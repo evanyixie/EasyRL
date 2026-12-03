@@ -83,6 +83,9 @@ EasyRL/
 │  ├─ delayed_choice.py
 │  ├─ eval.py
 │  ├─ generate_demo.py
+│  ├─ experiment_io.py
+│  ├─ validate_data.py
+│  ├─ test_data_audit.py
 │  ├─ remote.sh
 │  ├─ remote.env.example
 │  ├─ test_remote.py

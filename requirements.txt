@@ -2,9 +2,6 @@
 # 当前使用 uv + pyproject.toml + uv.lock；GPU 依赖待实际设备确定后迁移。
 # 此文件保留作迁移参考，未验证前不与当前 tokenizer 组混装。
 # 按实际 GPU/驱动安装匹配的 torch，再安装下列依赖；短跑后保存 pip freeze。
-trl>=1.18,<2
-transformers
-datasets
-accelerate
-peft
+# 不保留可执行的未锁定依赖列表。推理安装使用remote.sh sync。
+# TRL训练组待2.5概念与2.4基线验收后选定、锁定并进行短跑验证。
 # verl 使用独立环境，参见 02-参考资料/02-环境与数据/03-verl环境.md

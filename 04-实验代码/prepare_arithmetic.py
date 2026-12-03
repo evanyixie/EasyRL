@@ -24,6 +24,8 @@ def main():
         ap.error(f'need {sum(sizes)} pairs, only {len(pairs)} available; increase max-number')
     random.Random(args.seed).shuffle(pairs)
     root = Path(args.out)
+    if any((root / name).exists() for name in ('train.jsonl', 'eval.jsonl', 'test.jsonl', 'manifest.json')):
+        ap.error('目标数据已存在；请指定新的--out，避免覆盖已用于对照的数据')
     root.mkdir(parents=True, exist_ok=True)
     offset = 0
     for name, size in zip(['train', 'eval', 'test'], sizes):
