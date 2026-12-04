@@ -215,6 +215,10 @@ uv run --locked --group tokenizer --group torch-cpu python ./04-实验代码/tra
 
 ## 2.4 采样和判分（必须先做）
 
+评估分层（2026-12-04澄清）：8题只叫小样本链路检查，不能作为正式效果结论。检查无异常后，在完整eval100题上记录正式贪心基线，训练后用同一100题及相同生成设置比较。命令为`bash ./04-实验代码/remote.sh eval --data 06-实验产物/01-数据/arithmetic --limit 0 --batch-size 1 --max-new-tokens 128 --out 06-实验产物/03-结果/base-greedy-eval100.jsonl`；limit0表示当前所选划分全部题目，不包括train/test。2.7对应使用新输出after-greedy-eval100.jsonl。8题结果仍保留用于排错，不替代100题对照。
+
+生产评估可分小样本回归、固定代表性验证集、发布评估与线上监控，是否全量取决于成本和数据覆盖，不存在一律取8题的惯例。子集应预先固定、具有代表性，关键类别单独报告；训练前后相同题与设置，不能挑有利样本。即使完整eval100也只是当前加法分布的100题，不代表全部业务场景，1题为1个百分点仍有抽样不确定性。最终test100只在方案确定后做同口径比较，不提前用于选参数。[HF评估考虑](https://huggingface.co/docs/evaluate/considerations)。
+
 ### 首轮：本地权重的单条生成（约5–10分钟）
 
 已提供 [generate_demo.py](../04-实验代码/generate_demo.py)。输入是本地模型目录和一条问题，参数是已下载的模型权重；消息经对话模板和tokenizer转为ID，模型在GPU上输出logits，贪心解码每步选择概率最大的token，再将新生成ID解码为回答。此轮不随机采样、不判分、不更新模型参数；后续由eval.py做数据集评估。权重下载与最小GPU运算已有用户证据，本脚本生成仍待用户提交。

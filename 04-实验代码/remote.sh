@@ -9,7 +9,7 @@ if (($#)); then shift; fi
 cd -- "$project_dir"
 
 if [[ "$action" == help ]]; then
-    echo '用法：bash 04-实验代码/remote.sh status|init|sync|repair|check|generate|download|data|validate|eval|pull'
+    echo '用法：bash 04-实验代码/remote.sh status|init|sync|repair|check|generate|download|data|validate|eval|report|pull'
     echo 'init写入用户配置；sync只同步匹配版本的环境；repair允许重建错误版本环境。'
     echo 'check检查导入和GPU；generate运行已安装环境；download/pull按配置启用加速。'
     exit 0
@@ -127,6 +127,10 @@ PY
     validate)
         require_env
         exec .venv/bin/python "$task_dir/validate_data.py" "$@"
+        ;;
+    report)
+        require_env
+        exec .venv/bin/python "$task_dir/inspect_results.py" "$@"
         ;;
     eval)
         require_env
