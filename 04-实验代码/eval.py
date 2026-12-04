@@ -25,6 +25,7 @@ from rewards import answers_match, extract_final_number  # noqa: E402
 from rewards import format_reward
 from experiment_io import metadata, sha256, write_json
 from pathlib import Path
+from answer_rules import score
 
 
 def parse_args():
@@ -39,6 +40,7 @@ def parse_args():
     ap.add_argument("--temperature", type=float, default=1.0)
     ap.add_argument("--top-p", type=float, default=1.0)
     ap.add_argument("--top-k", type=int, default=0)
+    ap.add_argument('--reward-rule', choices=['v1', 'v2'], default='v2', help='版本化答案与格式规则；旧结果为v1')
     ap.add_argument("--batch-size", type=int, default=8)
     ap.add_argument("--out", default=None, help="把逐条结果写到这个 jsonl")
     return ap.parse_args()
@@ -133,12 +135,13 @@ def main():
 
         for i, row in enumerate(batch):
             comps = decoded[i * args.samples : (i + 1) * args.samples]
-            preds = [extract_final_number(c) for c in comps]
+            scored = [score(c, row.get('ground_truth'), args.reward_rule) for c in comps]
+            preds = [s['prediction'] for s in scored]
             pred = majority(preds)
             ok = answers_match(pred, row.get("ground_truth"))
-            sample_scores = [answers_match(p, row.get("ground_truth")) for p in preds]
+            sample_scores = [s['correct'] for s in scored]
             sample_correct += sum(sample_scores)
-            format_correct += sum(score > 0 for score in format_reward(comps))
+            format_correct += sum(s['format_ok'] for s in scored)
             same_reward_groups += int(len(set(sample_scores)) == 1)
             # Determine EOS termination from token IDs, not decoded character length.
             eos = model.generation_config.eos_token_id
@@ -158,6 +161,8 @@ def main():
                     "completions": comps,
                     "predictions": preds,
                     "sample_correct": sample_scores,
+                    'reward_rule': args.reward_rule,
+                    'extraction_details': scored,
                 }
             )
         print(f"  已测 {min(start + args.batch_size, len(rows))}/{len(rows)}", end="\r")

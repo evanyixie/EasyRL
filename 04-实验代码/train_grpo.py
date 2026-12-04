@@ -192,7 +192,9 @@ def main():
             f"缺依赖：{exc}\n停止训练；按已锁定的训练环境入口安装，不临时pip混装。"
         )
 
-    from rewards import accuracy_reward, format_reward, strict_format_reward
+    from answer_rules import accuracy_reward_v2 as accuracy_reward, format_reward_v2 as format_reward
+    if args.strict_format:
+        raise SystemExit('v2不支持历史三行格式启发式，请关闭strict-format')
 
     config = build_config(args)
 
@@ -231,7 +233,7 @@ def main():
 
     reward_funcs = [accuracy_reward]
     if args.format_weight > 0:
-        reward_funcs.append(strict_format_reward if args.strict_format else format_reward)
+        reward_funcs.append(format_reward)
         config.reward_weights = [1.0, args.format_weight / 0.2]
     trainer = GRPOTrainer(
         model=model,
