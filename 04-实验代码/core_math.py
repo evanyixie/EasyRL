@@ -14,6 +14,16 @@ def loss(logits, old_prob, advantage):
     return -softmax(logits)[0] / old_prob * advantage
 
 
+def clipped_surrogate(ratio, advantage, epsilon=0.2):
+    """单项PPO/GRPO裁剪目标（待最大化）；不含KL、token聚合或自动求导。"""
+    if not all(math.isfinite(x) for x in (ratio, advantage, epsilon)):
+        raise ValueError('参数必须为有限数')
+    if ratio < 0 or not 0 < epsilon < 1:
+        raise ValueError('ratio须非负，epsilon须在(0,1)')
+    clipped_ratio = min(max(ratio, 1 - epsilon), 1 + epsilon)
+    return min(ratio * advantage, clipped_ratio * advantage)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--advantage', type=float, default=1.)
