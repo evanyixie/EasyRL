@@ -230,9 +230,20 @@ PY
         model_path="$HF_HOME/hub/models--Qwen--Qwen2.5-0.5B-Instruct/snapshots/$EASYRL_MODEL_REVISION"
         exec .venv/bin/python "$task_dir/eval.py" --model "$model_path" "$@"
         ;;
+    mirror)
+        if [[ "${EASYRL_PLATFORM:-autodl}" != autodl ]]; then
+            echo '该配置迁移仅适用于AutoDL' >&2
+            exit 2
+        fi
+        if ! grep -qxF 'HF_ENDPOINT=https://hf-mirror.com' "$config_file"; then
+            printf '\nHF_ENDPOINT=https://hf-mirror.com\n' >> "$config_file"
+        fi
+        echo '已配置模型镜像 https://hf-mirror.com'
+        ;;
     download)
         require_env
-        enable_acceleration
+        if [[ -z "${HF_ENDPOINT:-}" ]]; then enable_acceleration; fi
+        echo "模型下载站点：${HF_ENDPOINT:-https://huggingface.co}"
         .venv/bin/python - <<'PY'
 import os
 from huggingface_hub import snapshot_download
