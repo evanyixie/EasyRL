@@ -99,6 +99,7 @@ unset PYTHONHOME PYTHONPATH VIRTUAL_ENV UV_PYTHON UV_SYSTEM_PYTHON UV_CONFIG_FIL
 export UV_PROJECT_ENVIRONMENT="$project_dir/.venv"
 : "${EASYRL_PYTHON:?用户配置缺少EASYRL_PYTHON}"
 : "${EASYRL_PYTHON_VERSION:?用户配置缺少EASYRL_PYTHON_VERSION}"
+: "${UV_PYTHON_INSTALL_DIR:=$HOME/.local/share/uv/python}"
 : "${HF_HOME:?用户配置缺少HF_HOME}"
 : "${EASYRL_MODEL_REVISION:?用户配置缺少EASYRL_MODEL_REVISION}"
 if [[ "$EASYRL_PYTHON_VERSION" != 3.12 ]]; then
@@ -128,8 +129,16 @@ enable_acceleration() {
 }
 case "$action" in
     sync|sync-train|repair)
-        if [[ ! -x "$EASYRL_PYTHON" ]] || [[ "$(version_of "$EASYRL_PYTHON")" != "$EASYRL_PYTHON_VERSION" ]]; then
-            echo "基础解释器不存在或不是Python3.12：$EASYRL_PYTHON" >&2; exit 1
+        if [[ ! -x "$EASYRL_PYTHON" ]]; then
+            if [[ "$EASYRL_PLATFORM" == gpushare ]]; then
+                mkdir -p -- "$UV_PYTHON_INSTALL_DIR"
+                uv python install --install-dir "$UV_PYTHON_INSTALL_DIR" 3.12.12
+            else
+                echo "基础解释器不存在：$EASYRL_PYTHON" >&2; exit 1
+            fi
+        fi
+        if [[ "$(version_of "$EASYRL_PYTHON")" != "$EASYRL_PYTHON_VERSION" ]]; then
+            echo "基础解释器版本不符：$EASYRL_PYTHON" >&2; exit 1
         fi
         if [[ -d .venv && "$action" != repair ]]; then require_env; fi
         if [[ "$action" == repair ]]; then
