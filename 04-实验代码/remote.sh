@@ -24,13 +24,53 @@ if [[ "$action" == status ]]; then
     exit 0
 fi
 if [[ "$action" == init ]]; then
+    platform=autodl
+    explicit_platform=0
+    data_dir=''
+    python_path=''
+    while (($#)); do
+        case "$1" in
+            --platform) platform="${2:?缺少平台名}"; explicit_platform=1; shift 2 ;;
+            --data-dir) data_dir="${2:?缺少数据目录}"; shift 2 ;;
+            --python) python_path="${2:?缺少解释器路径}"; shift 2 ;;
+            *) echo "未知初始化选项：$1" >&2; exit 2 ;;
+        esac
+    done
+    case "$platform" in
+        autodl) template="$task_dir/remote.env.example" ;;
+        gpushare|generic) template="$task_dir/remote.$platform.env.example" ;;
+        *) echo '支持平台：autodl、gpushare、generic' >&2; exit 2 ;;
+    esac
+    if [[ "$platform" == generic && -z "$data_dir" && ! -f "$config_file" ]]; then
+        echo '通用平台必须用--data-dir指定已确认的数据盘目录。' >&2; exit 2
+    fi
+    for configured_path in "$data_dir" "$python_path"; do
+        if [[ -n "$configured_path" && "$configured_path" != /* ]]; then
+            echo '数据目录与解释器路径必须是Linux绝对路径。' >&2; exit 2
+        fi
+    done
     mkdir -p -- "$(dirname -- "$config_file")"
     if [[ -e "$config_file" ]]; then
+        if [[ "$explicit_platform" == 1 ]]; then
+            old_platform="$(sed -n 's/^EASYRL_PLATFORM=//p' "$config_file" | head -1)"
+            old_platform="${old_platform:-autodl}"
+            if [[ "$old_platform" != "$platform" ]]; then
+                echo "已有$old_platform配置，拒绝覆盖为$platform；请先备份并迁移用户配置。" >&2; exit 2
+            fi
+        fi
+        if [[ -n "$data_dir" || -n "$python_path" ]]; then
+            echo '已有配置不覆盖；路径变更请编辑用户配置文件。' >&2; exit 2
+        fi
         echo "保留已有配置：$config_file"
     else
-        cp -- "$task_dir/remote.env.example" "$config_file"
+        cp -- "$template" "$config_file"
+        if [[ -n "$data_dir" ]]; then
+            printf '\nUV_CACHE_DIR=%q\nHF_HOME=%q\n' "$data_dir/uv-cache" "$data_dir/huggingface" >> "$config_file"
+        fi
+        if [[ -n "$python_path" ]]; then printf '\nEASYRL_PYTHON=%q\n' "$python_path" >> "$config_file"; fi
         chmod 600 "$config_file"
         echo "已创建配置：$config_file"
+        echo "平台：$platform；仅写配置，未安装Python/依赖，未移动数据。"
     fi
     exit 0
 fi

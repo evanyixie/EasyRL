@@ -96,6 +96,8 @@ EasyRL/
 │  ├─ remote.sh
 │  ├─ remote.env.example
 │  ├─ test_remote.py
+│  ├─ remote.gpushare.env.example
+│  ├─ remote.generic.env.example
 │  ├─ test_training.py
 │  ├─ training_checks.py
 │  ├─ prepare_arithmetic.py

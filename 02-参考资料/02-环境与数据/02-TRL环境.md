@@ -17,6 +17,18 @@ uv run默认会同步环境，--locked仅禁止修改锁文件，不禁止环境
 
 ## 远程Linux统一入口
 
+### 多平台配置复用
+
+训练代码、uv.lock、模型revision共用；平台模板只维护路径与网络差异。AutoDL用remote.env.example，恒源云用remote.gpushare.env.example，其他Linux平台用remote.generic.env.example。首次读取机器诊断后选择，不能仅凭平台名断言镜像Python与目录始终相同。
+
+初始化入口为remote.sh init --platform autodl、remote.sh init --platform gpushare，或remote.sh init --platform generic --data-dir /实际数据盘/easyrl-cache；需要时加--python /已准备好的/python3.12绝对路径。无选项init保留历史AutoDL兼容行为，新平台始终显式选平台。
+
+模板复制到~/.config/easyrl/remote.env，之后所有入口继续只读这个用户文件，不需要每次选择平台。已有配置不会覆盖，指定不一致平台直接停止；路径修改也不静默迁移数据或.venv。换新实例选择对应模板；若同一用户目录继承了旧平台配置，先检查并备份旧文件，再明确迁移。旧AutoDL配置无平台字段时按历史AutoDL识别。
+
+恒源云默认缓存/hy-tmp/easyrl-cache，禁用AutoDL专属加速；Python预留~/.local/bin/python3.12，须后续实际安装验证，init本身不安装。通用平台必须明确数据目录；--data-dir不证明数据持久性，仍须核对平台存储规则。项目数据与训练输出目前在项目目录，选择仓库位置时也要考虑磁盘容量、镜像范围与迁移备份，不把缓存模板当作全部产物已迁移。
+
+本地入口测试已覆盖平台选择、未知平台拒绝、通用目录要求、已有配置跨平台不覆盖、带空格路径及解释器覆盖；恒源云真实Python安装、依赖、CUDA运算仍待验证。无需重锁依赖或重建已有AutoDL环境。
+
 ### PC与远程实例之间同步代码
 
 固定流程：PC修改项目→PC提交并push到GitHub→远程实例pull→核对提交号。Git传输代码、文档和锁文件，不传输被忽略的.venv、模型缓存及实验产物。仅文档或代码更新不需要执行依赖sync。

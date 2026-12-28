@@ -19,6 +19,9 @@ def main():
         entry = scripts / "remote.sh"
         shutil.copyfile(source, entry)
         shutil.copyfile(source.with_name("remote.env.example"), scripts / "remote.env.example")
+        for platform in ('gpushare', 'generic'):
+            name = f'remote.{platform}.env.example'
+            shutil.copyfile(source.with_name(name), scripts / name)
         config_dir = root / "config"
         env = dict(os.environ, XDG_CONFIG_HOME=config_dir.as_posix())
 
@@ -62,6 +65,18 @@ def main():
         # 状态诊断不依赖配置或安装，恢复镜像后可先只读检查。
         config.unlink()
         assert run('status').returncode == 0
+        assert run('init', '--platform', 'generic').returncode == 2
+        assert run('init', '--platform', 'unknown').returncode == 2
+        assert not config.exists()
+        assert run('init', '--platform', 'gpushare').returncode == 0
+        content = config.read_bytes()
+        assert b'/hy-tmp/' in content and b'EASYRL_ACCELERATE=0' in content
+        assert run('init', '--platform', 'autodl').returncode == 2
+        assert config.read_bytes() == content
+        config.unlink()
+        assert run('init', '--platform', 'generic', '--data-dir', '/data/some space', '--python', '/opt/python3.12').returncode == 0
+        content = config.read_text(encoding='utf-8')
+        assert 'EASYRL_PYTHON=/opt/python3.12' in content and '/data/some\\ space/huggingface' in content
         print("PASS: 用户配置不覆盖；错误版本阻止生成/同步/检查/下载且不改环境；未知操作拒绝。")
 
 
