@@ -247,12 +247,113 @@ bash ./04-实验代码/remote.sh eval --data 06-实验产物/01-数据/arithmeti
 
 ## 2.5 串起 GRPO 的一次更新
 
+### 流程与标准公式对照
+
+对象层级必须一起阅读：一个问题$q$对应一组$G$条回答；第$i$条回答$o_i$由多个token $o_{i,t}$组成。下标$i$标识回答，$t$标识该回答内的位置。以下仍以结果奖励、token级概率比的GRPO形式为范围。
+
+| 操作/量 | 对象与范围 | 单个问题下的数据形态 |
+|---|---|---|
+| 生成 | 一次问题的一组回答；生成内部逐token采样 | $G$条变长序列 |
+| 奖励$r_i$ | 每条完整回答评分一次 | $G$个标量 |
+| 均值、标准差 | 同题回答组内的$G$个奖励 | 每组各一个标量 |
+| 优势$\hat A_i$ | 每条回答一个，依赖本组奖励 | $G$个标量 |
+| 条件log probability与ratio | 每条回答的每个有效token | 每个位置一个标量 |
+| clip与策略损失 | 每个token，配本条回答的优势 | 每个位置一个标量 |
+| 完整分布KL | 每个token位置的上下文下，比较两个词表分布 | 每个位置一个KL标量 |
+| mask及回答内平均 | 选有效token，聚合为回答损失$L_i$ | $G$个标量 |
+| 组/批聚合 | 聚合回答损失；多个问题再依约定聚合 | 一个总损失标量 |
+| backward/step | 总损失对共享模型参数求导并更新 | 一套模型参数，不是每token一个模型 |
+
+若将同题回答补齐到共同长度$T$，奖励/优势形状为$[G]$，所选token的log probability、ratio、mask和token损失为$[G,T]$，回答损失为$[G]$，总损失为标量。概念上的每位置词表logits形状为$[G,T,V]$，与已经选出回答token后的$[G,T]$不同；实现未必同时物化所有中间张量。prompt也可包含在模型输入中，但本表$T$仅表示补齐后的回答区间。
+
+把回答级优势用于token损失，可记$\hat A_{i,t}:=\hat A_i$（只对有效位置）。这是广播使用，既不是将奖励除以token数量分发，也不是单独评判每个token对错。各token的上下文、概率比、裁剪状态和参数导数仍可不同，因此共享一个优势不等于梯度相同、概率变化幅度相同，或能保证每个token概率都上升/下降。结果奖励的局部归因能力有限，不能仅凭最终错答确定哪个中间token有错。
+
+本段使用token级$\rho_{i,t}$，不能换成整条回答概率比$\prod_t\rho_{i,t}$再逐token裁剪而认为算法不变。完整KL定义比较的是每个上下文下的两个词表分布，不是对单个已选token的标量概率直接算出完整KL。
+
+回答长度平均与优势广播也不是同一操作：先把$\hat A_i$用于各有效token的目标，再对token损失除以$N_i$求回答平均。若$\beta=0$，完整梯度可写为$\nabla_\theta L=-(1/G)\sum_i(1/N_i)\sum_t m_{i,t}\nabla_\theta S_{i,t}$；所有位置的贡献汇入同一模型参数梯度。
+
+本段采用单个问题、结果奖励、组内标准化、token级概率比和按回答先平均再按组平均的GRPO形式，对应候选配置loss_type=grpo、scale_rewards=group。不是所有GRPO变体的统一聚合方式；训练依赖仍待锁定与实测。参考：[TRL官方文档](https://huggingface.co/docs/trl/grpo_trainer)。
+
+令问题为$q$，同题回答数为$G$，第$i$条回答为$o_i=(o_{i,1},\ldots,o_{i,T_i})$；$h_{i,t}=(q,o_{i,<t})$为生成第$t$个token前的上下文。$\theta$是当前网络参数，$\theta_{old}$为本批采样策略参数；参考策略记为$\pi_{ref}$。
+
+采样回答并评分：
+
+$$
+o_i\sim\pi_{old}(\cdot\mid q),\qquad r_i=R(q,o_i).
+$$
+
+组内相对优势估计（本教程手算采用总体标准差；训练实现的标准差修正须在锁定版本后核对）：
+
+$$
+\bar r=\frac1G\sum_i r_i,\quad
+s_r=\sqrt{\frac1G\sum_i(r_i-\bar r)^2},\quad
+\hat A_i=\frac{r_i-\bar r}{s_r+\delta}.
+$$
+
+$\delta>0$是数值稳定小量，与裁剪宽度$\varepsilon$不同。这里是整条回答一个结果奖励，同一回答的有效token复用$\hat A_i$；不是声称每个token的理论优势相同。
+
+保存或计算后固定旧log probability，当前模型对相同回答做可求导前向计算：
+
+$$
+\ell^{old}_{i,t}=\log\pi_{old}(o_{i,t}\mid h_{i,t}),\quad
+\ell^\theta_{i,t}=\log\pi_\theta(o_{i,t}\mid h_{i,t}),\quad
+\rho_{i,t}=\exp(\ell^\theta_{i,t}-\ell^{old}_{i,t}).
+$$
+
+固定回答、奖励、优势及旧log probability，不等于固定当前模型的概率。当前log probability保留计算图。
+
+token级裁剪目标：
+
+$$
+S_{i,t}=\min\left(\rho_{i,t}\hat A_i,
+\operatorname{clip}(\rho_{i,t},1-\varepsilon,1+\varepsilon)\hat A_i\right).
+$$
+
+可选KL的数学定义（固定上下文，遍历词表$\mathcal V$）：
+
+$$
+K_{i,t}=\sum_{v\in\mathcal V}\pi_\theta(v\mid h_{i,t})
+\log\frac{\pi_\theta(v\mid h_{i,t})}{\pi_{ref}(v\mid h_{i,t})}.
+$$
+
+实际训练器常用采样KL估计代替完整词表求和；单个已选token的log probability差不等于完整KL。beta0不需要这项。
+
+令$m_{i,t}$为有效回答token掩码，$N_i=\sum_t m_{i,t}>0$，则按回答平均的损失为：
+
+$$
+L(\theta)=\frac1G\sum_{i=1}^G\frac1{N_i}
+\sum_t m_{i,t}\left[-S_{i,t}+\beta K_{i,t}\right].
+$$
+
+prompt/PAD不计入回答损失，有效EOS通常计入；截断丢弃等须按实际配置核对。该聚合先每条回答平均，不能换成全部有效token统一平均后仍声称完全同一损失。
+
+反向传播得到$\nabla_\theta L$；若使用SGD，更新为$\theta_{new}=\theta-\alpha\nabla_\theta L$。zero_grad清累积梯度，backward计算/累积梯度，step按优化器规则更新；AdamW不等于这个简单SGD式，梯度累积时也不要求每个微批清零或step。
+
+贯通手算：G2，奖励1/0，忽略delta则优势+1/-1。第一条两个有效token，概率比1.1/1.3；第二条一个有效token，概率比0.9。epsilon0.2、beta0：第一条S为1.1/1.2，平均损失-1.15；第二条S=-0.9，损失0.9；组损失(-1.15+0.9)/2=-0.125。这些是人工设定的条件概率比，不是GPU实测；仅靠这些概率数值不能得到真实模型每个参数的梯度，还需要网络计算图。
+
+完整流程：旧策略生成同题多个回答→按规则评分并计算组内优势→固定回答token及旧log probability→当前模型对这些固定回答做前向计算，得到可求导的当前log probability→计算概率比、裁剪目标及可选KL→按有效token和回答聚合损失→清梯度、反向传播、优化器更新。重新计算概率不等于重新生成回答。
+
+手算例（不是GPU实测）：固定prompt，简化为两个单token回答，奖励1/0；旧概率均0.5，当前初始独立logits为[0,0]；beta0，epsilon0.2，SGD学习率0.1。忽略标准化分母的小量，优势为+1/-1，初始ratio均1，平均损失0，但不意味着梯度为0：
+
+$$
+L=-\frac12\left(\frac{p_1}{0.5}-\frac{p_2}{0.5}\right)=1-2p_1,
+\qquad \nabla_z L=(-0.5,0.5).
+$$
+
+一次SGD后logits为[0.05,-0.05]，概率约[0.524979,0.475021]。损失的数值与损失的导数不同；不能只凭loss=0判断没有学习。这里直接优化两个logit用于演示，真实语言模型更新网络参数，再由前向计算得到logits。core_math.py中的clipped_surrogate对应单项目标；其main运行的是三个候选的另一个例子，不会直接输出本手算例。当前无需GPU，理解后再进入2.6训练准备。
+
 裁剪数值函数已保存core_math.py的clipped_surrogate，返回待最大化的单项目标，损失取其负值；不代表完整训练器。先算旧/新条件概率之比，再算未裁剪与裁剪两项，取较小者。epsilon0.2不表示概率只许改变0.2，而是比值裁剪区间[0.8,1.2]；不直接截断模型参数。正优势主要限制继续提高概率的激励，负优势主要限制继续降低概率的激励。不能把任意越界都说成无梯度，亦不能由一个token的项推出整个网络梯度为零。
 助手给同一道题的四个候选与奖励，逐轮检查判分、组内均值、优势符号和更新方向。回顾 1.6 的全同分情形。
 先只理解数据流：生成回答→打分→组内比较→提高相对好的回答概率。old 是采样时的冻结策略，ref 是约束偏移的参考策略；在本节回到 [1.7](01-核心计算.md)，完成训练前概念与小例子；详细实现后期回访。
 通过：能解释为何同组需要可比较的信号，为什么不能靠格式分就断言解题能力提高。
 
 ## 2.6 短跑和训练
+
+首轮背景：五步短跑检查训练链路，不证明学习效果。输入是已有train数据、本地固定revision初始模型及v2奖励函数；输出应包含训练日志、参数更新证据与可重载保存结果。先确认生成→评分→loss→反向传播→参数更新→保存重载，再延长训练与评估。
+
+准备状态：现有pyproject/uv.lock未包含train组，train_grpo.py会在真正训练前停止。核对[官方PyPI元数据](https://pypi.org/project/trl/1.20.0/)：TRL1.20.0声明Python>=3.11、torch>=2.6、accelerate>=1.12、transformers>=4.56.2且排除5.25.0、datasets>=4.7，与已报告远程版本未见直接声明冲突。这只是依赖候选，不是已锁定、导入或训练通过，不能据此绕过保护安装。本轮不改变推理环境。
+
+先确认用户当前远程条件（有卡运行/无卡运行/尚未启动），不为准备工作提前租GPU。已有正常环境优先status/check，不重复sync。由助手先完成训练依赖锁定、版本接口检查、统一入口及既有截断/评分限制处理，再提供已推送版本的操作命令。
 进入本节前检查：2.1 的 token/log probability 实验、2.2 的自动求导练习、2.3–2.4 的奖励与基线检查、1.7 的 old/ref、裁剪、KL 和 mask 概念均有提交证据。欠缺哪项先补哪项，不要求提前独立实现整套算法。
 当前train_grpo.py是候选实现，dry-run可用；TRL/datasets/PEFT尚未进入训练锁定组，因此真实训练会明确停止。不得按旧requirements.txt临时安装。进入本节后助手须选择兼容当前Python/torch/transformers的TRL版本，提交train组与锁文件，增加remote.sh训练入口并核对GRPOConfig字段；不要求学习者自行猜版本。
 

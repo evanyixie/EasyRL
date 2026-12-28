@@ -17,6 +17,21 @@ uv run默认会同步环境，--locked仅禁止修改锁文件，不禁止环境
 
 ## 远程Linux统一入口
 
+### PC与远程实例之间同步代码
+
+固定流程：PC修改项目→PC提交并push到GitHub→远程实例pull→核对提交号。Git传输代码、文档和锁文件，不传输被忽略的.venv、模型缓存及实验产物。仅文档或代码更新不需要执行依赖sync。
+
+聊天历史中的成功证据：用户先通过JupyterLab上传过pyproject.toml和uv.lock，以绕过GitHub网络超时；后来明确希望改用拉取代码。用户在远程对这两个上传文件做指定路径stash备份，再使用timeout 40s git -c http.version=HTTP/1.1 pull --ipv4 --ff-only，成功从8dd6b91更新到970aa7d；后续又提交970aa7d到b3de20c、3e9c14f到04a3e8c的拉取输出。stash是当时处理上传文件改动的一次性措施，不应每次例行执行。
+
+已有remote.sh及用户配置时，在远程/root/EasyRL执行：
+
+```bash
+cd /root/EasyRL
+bash ./04-实验代码/remote.sh pull
+```
+
+该入口按用户配置在子进程启用AutoDL加速，并执行40秒超时、HTTP/1.1、IPv4、仅快进的Git拉取，随后打印提交号；不安装依赖。若出现本地改动或分支分叉错误，先保留完整输出再处理，不直接reset/覆盖，也不盲目stash全部文件。老镜像没有入口或配置时再单独处理引导，不假设所有新实例已初始化。
+
 工作目录/root/EasyRL。还没有入口脚本时，一次性使用git命令获取；之后复用remote.sh。先只读检查，再初始化缺失配置：
 
 ```bash
