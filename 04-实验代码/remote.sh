@@ -8,7 +8,17 @@ action="${1:-help}"
 if (($#)); then shift; fi
 cd -- "$project_dir"
 
+if [[ "$action" == inventory ]]; then
+    shift_count=$#
+    if [[ "$shift_count" != 3 || -z "$2" || -z "$3" ]]; then
+        echo 'inventory 平台标识 镜像名称 镜像版本' >&2
+        exit 2
+    fi
+    case "$1" in autodl|gpushare|generic) ;; *) exit 2 ;; esac
+    exec python3 "$task_dir/environment_inventory.py" "$@"
+fi
 if [[ "$action" == help ]]; then
+    echo 'inventory 平台标识 镜像名称 镜像版本：保存系统及项目依赖快照'
     echo '用法：bash 04-实验代码/remote.sh status|init|sync|sync-train|repair|check|train-check|train-smoke|generate|download|data|validate|eval|report|rescore|backup|pull'
     echo 'init写入用户配置；sync只同步匹配版本的环境；repair允许重建错误版本环境。'
     echo 'check检查导入和GPU；generate运行已安装环境；download/pull按配置启用加速。'

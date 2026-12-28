@@ -17,6 +17,8 @@ uv run默认会同步环境，--locked仅禁止修改锁文件，不禁止环境
 
 ## 远程Linux统一入口
 
+首次使用镜像时，在安装前及同步后各执行一次 `bash 04-实验代码/remote.sh inventory gpushare '镜像完整名称' '版本号'`，按实际平台替换标识。入口用镜像 python3 读取基础环境及已有项目解释器的包版本，写入06-实验产物/03-结果。镜像名称和版本由控制台提供。迁移前备份记录。复用时核对平台、镜像名、镜像版本、锁文件摘要和实际安装包；有差异重新验收。新依赖组合须单独验证后再更新锁文件。
+
 ### 多平台配置复用
 
 训练代码、uv.lock、模型revision共用；平台模板只维护路径与网络差异。AutoDL用remote.env.example，恒源云用remote.gpushare.env.example，其他Linux平台用remote.generic.env.example。首次读取机器诊断后选择，不能仅凭平台名断言镜像Python与目录始终相同。
