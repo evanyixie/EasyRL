@@ -9,7 +9,7 @@ if (($#)); then shift; fi
 cd -- "$project_dir"
 
 if [[ "$action" == help ]]; then
-    echo '用法：bash 04-实验代码/remote.sh status|init|sync|repair|check|generate|download|data|validate|eval|report|rescore|backup|pull'
+    echo '用法：bash 04-实验代码/remote.sh status|init|sync|sync-train|repair|check|train-check|train-smoke|generate|download|data|validate|eval|report|rescore|backup|pull'
     echo 'init写入用户配置；sync只同步匹配版本的环境；repair允许重建错误版本环境。'
     echo 'check检查导入和GPU；generate运行已安装环境；download/pull按配置启用加速。'
     exit 0
@@ -77,7 +77,7 @@ enable_acceleration() {
     fi
 }
 case "$action" in
-    sync|repair)
+    sync|sync-train|repair)
         if [[ ! -x "$EASYRL_PYTHON" ]] || [[ "$(version_of "$EASYRL_PYTHON")" != "$EASYRL_PYTHON_VERSION" ]]; then
             echo "基础解释器不存在或不是Python3.12：$EASYRL_PYTHON" >&2; exit 1
         fi
@@ -91,7 +91,10 @@ case "$action" in
         fi
         # 国内软件源不使用学术代理。变更只作用于当前脚本进程。
         unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY all_proxy ALL_PROXY
-        uv sync --locked --python "$EASYRL_PYTHON" --extra gpu --group tokenizer
+        install_groups=(--group tokenizer)
+        if [[ "$action" == sync-train ]]; then install_groups+=(--group train); fi
+        # 保留此前明确安装的训练组，避免推理同步卸载训练依赖。
+        uv sync --locked --inexact --python "$EASYRL_PYTHON" --extra gpu "${install_groups[@]}"
         require_env
         .venv/bin/python --version
         ;;
@@ -114,6 +117,29 @@ if torch.cuda.is_available():
 else:
     print('未执行GPU运算；无卡模式下正常，有卡模式下需要排查。')
 PY
+        ;;
+    train-check|train-smoke)
+        require_env
+        model_path="$HF_HOME/hub/models--Qwen--Qwen2.5-0.5B-Instruct/snapshots/$EASYRL_MODEL_REVISION"
+        if [[ "$action" == train-check ]]; then
+            exec .venv/bin/python "$task_dir/train_grpo.py" --model "$model_path" \
+                --data 06-实验产物/01-数据/arithmetic "$@" \
+                --num-generations 4 --batch-size 4 --grad-accum 1 \
+                --max-steps 5 --max-completion-length 128 --config-check
+        fi
+        if [[ "${1:-}" != --confirm-gpu-run ]]; then
+            echo 'GPU短跑需完成train-check及数据/奖励验收后，加--confirm-gpu-run显式执行。' >&2
+            exit 2
+        fi
+        shift
+        if [[ " $* " != *' --output '* ]]; then
+            echo '短跑必须显式指定新的--output目录。' >&2; exit 2
+        fi
+        exec .venv/bin/python "$task_dir/train_grpo.py" --model "$model_path" \
+            --data 06-实验产物/01-数据/arithmetic "$@" \
+            --num-generations 4 --batch-size 4 --grad-accum 1 --max-steps 5 \
+            --max-completion-length 128 --beta 0 --format-weight 0 \
+            --loss-type grpo --scale-rewards group
         ;;
     generate)
         require_env

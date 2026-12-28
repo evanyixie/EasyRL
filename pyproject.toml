@@ -12,6 +12,13 @@ gpu = [
 ]
 
 [dependency-groups]
+train = [
+    { include-group = "tokenizer" },
+    "torch==2.12.1; sys_platform == 'linux' and python_version == '3.12'",
+    "trl==1.20.0; sys_platform == 'linux' and python_version == '3.12'",
+    "datasets==5.2.0; sys_platform == 'linux' and python_version == '3.12'",
+    "accelerate==1.16.0; sys_platform == 'linux' and python_version == '3.12'",
+]
 torch-cpu = ["torch>=2.9,<3"]
 tokenizer = [
     "jinja2>=3.1.6,<4",
@@ -20,10 +27,11 @@ tokenizer = [
 
 [tool.uv]
 package = false
-conflicts = [[{ group = "torch-cpu" }, { extra = "gpu" }]]
+conflicts = [[{ group = "torch-cpu" }, { extra = "gpu" }], [{ group = "torch-cpu" }, { group = "train" }]]
 
 [tool.uv.sources]
 torch = [
+    { index = "pytorch-cu130", group = "train", marker = "sys_platform == 'linux' and python_version == '3.12'" },
     { index = "pytorch-cu130", extra = "gpu", marker = "sys_platform == 'linux' and python_version < '3.14'" },
     { index = "pytorch-cpu", extra = "gpu", marker = "sys_platform != 'linux' or python_version >= '3.14'" },
     { index = "pytorch-cpu", group = "torch-cpu" },

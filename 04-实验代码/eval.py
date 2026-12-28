@@ -146,8 +146,9 @@ def main():
             # Determine EOS termination from token IDs, not decoded character length.
             eos = model.generation_config.eos_token_id
             eos_ids = [] if eos is None else (eos if isinstance(eos, list) else [eos])
-            for tokens in gen[i * args.samples : (i + 1) * args.samples].tolist():
-                truncated += int(not any(t in eos_ids for t in tokens))
+            generated = gen[i * args.samples : (i + 1) * args.samples].tolist()
+            eos_detected = [any(t in eos_ids for t in tokens) for tokens in generated]
+            truncated += sum(not flag for flag in eos_detected)
             correct += int(ok)
             total_len += sum(len(c) for c in comps) / len(comps)
             results.append(
@@ -161,6 +162,8 @@ def main():
                     "completions": comps,
                     "predictions": preds,
                     "sample_correct": sample_scores,
+                    "eos_detected": eos_detected,
+                    "generated_token_ids": generated,
                     'reward_rule': args.reward_rule,
                     'extraction_details': scored,
                 }

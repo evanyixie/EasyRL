@@ -43,7 +43,7 @@ def main():
         with config.open("a", encoding="utf-8") as file:
             file.write(f"EASYRL_PYTHON='{base.as_posix()}'\n")
         before = interpreter.read_bytes()
-        for action in ("generate", "sync", "check", "download"):
+        for action in ("generate", "sync", "sync-train", "check", "download", "train-check", "train-smoke"):
             result = run(action)
             assert result.returncode != 0, (action, result.stdout, result.stderr)
             assert "版本不符" in result.stderr, (action, result.stderr)
@@ -53,6 +53,12 @@ def main():
         result = run('repair')
         assert result.returncode == 2 and '--confirm-rebuild' in result.stderr
         assert interpreter.read_bytes() == before
+        # 正确版本的假解释器也不应在未确认时触发GPU训练。
+        interpreter.write_text("#!/usr/bin/env bash\necho 3.12\n", encoding='utf-8')
+        result = run('train-smoke')
+        assert result.returncode == 2 and '--confirm-gpu-run' in result.stderr
+        result = run('train-smoke', '--confirm-gpu-run')
+        assert result.returncode == 2 and '--output' in result.stderr
         # 状态诊断不依赖配置或安装，恢复镜像后可先只读检查。
         config.unlink()
         assert run('status').returncode == 0

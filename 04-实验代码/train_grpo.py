@@ -1,17 +1,8 @@
 #!/usr/bin/env python3
-"""最小 GRPO 训练脚本。跑通用，不做工程优化。
+"""单卡GRPO候选入口；远程只通过remote.sh训练准备/显式五步短跑调用。
 
-前置：
-    数据基础检查只使用Python标准库，可在本地uv环境运行。
-    真正训练需要按实际远程GPU配置依赖，见项目的TRL环境说明。
-
-用法：
-    .venv/bin/python 04-实验代码/train_grpo.py --model ./models/qwen05 --data ./06-实验产物/01-数据/gsm8k_trl \
-        --output 06-实验产物/02-训练/exp1 --num-generations 8 --max-steps 200
-
-先验证数据不看训练：
-    uv run --locked --group tokenizer --group torch-cpu python ./04-实验代码/train_grpo.py \
-        --model Qwen/Qwen2.5-0.5B-Instruct --data ./06-实验产物/01-数据/arithmetic --dry-run
+dry-run仅查基础数据；config-check核对已安装依赖及真实配置，不加载模型。
+版本锁定不等于GPU训练通过；当前仅支持全参数训练，不支持LoRA/续训。
 """
 
 from __future__ import annotations
@@ -49,6 +40,7 @@ def parse_args():
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--report-to", default="none", help="none / swanlab / wandb")
     ap.add_argument("--dry-run", action="store_true", help="检查基础数据格式及部分脚本参数；不验证模型、TRL或GPU")
+    ap.add_argument("--config-check", action="store_true", help="无卡检查版本、数据及TRL配置；不加载模型")
     return ap.parse_args()
 
 
@@ -101,8 +93,9 @@ def check_data(rows, num_generations: int):
     return True
 
 
-def build_config(args):
+def build_config(args, cpu=False):
     from trl import GRPOConfig
+    import torch
 
     desired = dict(
         output_dir=args.output,
@@ -112,7 +105,7 @@ def build_config(args):
         gradient_accumulation_steps=args.grad_accum,
         max_completion_length=args.max_completion_length,
         max_steps=args.max_steps,
-        logging_steps=5,
+        logging_steps=1,
         save_steps=max(50, args.max_steps // 4),
         save_total_limit=2,
         beta=args.beta,
@@ -120,7 +113,16 @@ def build_config(args):
         report_to=args.report_to,
         gradient_checkpointing=True,
         loss_type=args.loss_type,
-        scale_rewards=False if args.scale_rewards == 'none' else args.scale_rewards,
+        scale_rewards=args.scale_rewards,
+        use_cpu=cpu,
+        bf16=False if cpu else torch.cuda.is_bf16_supported(),
+        fp16=False if cpu else not torch.cuda.is_bf16_supported(),
+        optim='adamw_torch',
+        num_iterations=1,
+        importance_sampling_level='token',
+        epsilon=0.2,
+        mask_truncated_completions=True,
+        dataloader_num_workers=0,
         temperature=args.temperature,
         top_p=1.0,
         top_k=0,
@@ -145,6 +147,8 @@ def main():
         raise SystemExit('epsilon-high必须为正有限数')
     if args.resume_from_checkpoint:
         raise SystemExit('断点续训尚未核验，当前不接受此选项，以免混用实验配置')
+    if args.use_lora:
+        raise SystemExit('本阶段仅验证全参数训练，不启用尚未锁定的LoRA依赖')
     if min(args.num_generations, args.batch_size, args.grad_accum, args.max_steps) < 1 or args.num_generations < 2:
         raise SystemExit("组大小至少为 2，批大小/累积/步数必须为正")
     if (args.max_completion_length < 1 or not math.isfinite(args.learning_rate)
@@ -179,8 +183,13 @@ def main():
         raise SystemExit('当前锁文件仅覆盖推理环境。训练候选代码待2.5后锁定train依赖并验证，不执行训练。')
     if not Path(args.model).is_dir():
         raise SystemExit('训练要求已下载的本地模型目录')
-    if Path(args.output).exists() and any(Path(args.output).iterdir()):
-        raise SystemExit('输出目录非空，请使用新的实验目录')
+    from training_checks import check_environment, check_model_files
+    check_environment()
+    check_model_files(args.model)
+    from validate_data import validate
+    audit = validate(args.data, arithmetic=True)
+    if not args.config_check and Path(args.output).exists():
+        raise SystemExit('输出目录已存在，请使用新的实验目录')
 
     try:
         import torch
@@ -196,42 +205,32 @@ def main():
     if args.strict_format:
         raise SystemExit('v2不支持历史三行格式启发式，请关闭strict-format')
 
-    config = build_config(args)
-
-    if not torch.cuda.is_available():
-        raise SystemExit("没有检测到 GPU，训练未启动")
+    import inspect
+    if 'processing_class' not in inspect.signature(GRPOTrainer.__init__).parameters:
+        raise SystemExit('TRL接口不匹配：需要processing_class')
+    if not args.config_check and not torch.cuda.is_available():
+        raise SystemExit('没有检测到GPU，未构造训练配置或加载权重；无卡只运行train-check')
+    config = build_config(args, cpu=args.config_check)
+    if args.config_check:
+        print('训练配置检查通过：依赖导入、加法数据审计、模型文件存在、GRPOConfig构造。')
+        print('未加载权重、未生成回答、未训练；CPU检查不证明GPU/显存兼容。')
+        print(json.dumps({k: getattr(config, k) for k in (
+            'loss_type', 'scale_rewards', 'num_generations', 'generation_batch_size',
+            'num_iterations', 'mask_truncated_completions', 'bf16', 'fp16')}, indent=2))
+        return
 
     tokenizer = AutoTokenizer.from_pretrained(args.model, local_files_only=True, padding_side='left')
     if tokenizer.pad_token_id is None:
         tokenizer.pad_token = tokenizer.eos_token
     model = AutoModelForCausalLM.from_pretrained(
         args.model,
-        dtype=torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16,
+        dtype=torch.float32,
         local_files_only=True,
     )
 
-    peft_config = None
-    if args.use_lora:
-        from peft import LoraConfig
-
-        peft_config = LoraConfig(
-            r=16,
-            lora_alpha=32,
-            lora_dropout=0.05,
-            target_modules=["q_proj", "k_proj", "v_proj", "o_proj"],
-            task_type="CAUSAL_LM",
-        )
-        print("已开启 LoRA")
-
-    # 不同版本对这个参数叫法不同：新版本 processing_class，旧版本 tokenizer
-    import inspect
-
-    sig = inspect.signature(GRPOTrainer.__init__).parameters
-    if 'processing_class' not in sig:
-        raise SystemExit('TRL接口不匹配：需要processing_class；不自动猜测旧接口')
-    tokenizer_key = 'processing_class'
-
-    reward_funcs = [accuracy_reward]
+    os.makedirs(args.output, exist_ok=False)
+    from training_checks import evidence_reward, evidence_callback
+    reward_funcs = [evidence_reward(args.output)]
     if args.format_weight > 0:
         reward_funcs.append(format_reward)
         config.reward_weights = [1.0, args.format_weight / 0.2]
@@ -240,18 +239,33 @@ def main():
         args=config,
         train_dataset=Dataset.from_list(rows),
         reward_funcs=reward_funcs,
-        peft_config=peft_config,
-        **{tokenizer_key: tokenizer},
+        peft_config=None,
+        callbacks=[evidence_callback(model, args.output)],
+        processing_class=tokenizer,
     )
-    os.makedirs(args.output, exist_ok=True)
     with open(os.path.join(args.output, "experiment_args.json"), "w", encoding="utf-8") as f:
         json.dump(vars(args), f, ensure_ascii=False, indent=2)
     config.to_json_file(os.path.join(args.output, "grpo_config.json"))
+    from experiment_io import metadata, write_json
+    write_json(os.path.join(args.output, 'run_metadata.json'), metadata(args, data_audit=audit))
     trainer.train(resume_from_checkpoint=args.resume_from_checkpoint)
     trainer.save_model(os.path.join(args.output, "final"))
     tokenizer.save_pretrained(os.path.join(args.output, "final"))
+    write_json(os.path.join(args.output, 'trainer_log.json'), trainer.state.log_history)
+    restored = AutoModelForCausalLM.from_pretrained(
+        os.path.join(args.output, 'final'), local_files_only=True, dtype=torch.float32)
+    restored_tokenizer = AutoTokenizer.from_pretrained(os.path.join(args.output, 'final'), local_files_only=True)
+    probe_names = list(dict(model.named_parameters()))[:3]
+    reloaded = dict(restored.named_parameters())
+    original = dict(model.named_parameters())
+    checks = {n: torch.equal(original[n].detach().flatten()[:4096].cpu(),
+                             reloaded[n].detach().flatten()[:4096].cpu()) for n in probe_names}
+    checks['tokenizer'] = tokenizer.encode('#### 46') == restored_tokenizer.encode('#### 46')
+    write_json(os.path.join(args.output, 'reload_check.json'), checks)
+    if not all(checks.values()):
+        raise SystemExit('保存重载抽样检查失败，请保留产物排查')
     print(f"\n模型已保存到 {args.output}/final")
-    print(f"评测：python 04-实验代码/eval.py --data {args.data} --model {args.output}/final")
+    print('保存重载抽样检查通过；仍需新模型实际生成与同口径评估。')
 
 
 if __name__ == "__main__":

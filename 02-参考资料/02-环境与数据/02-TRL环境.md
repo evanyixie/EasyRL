@@ -1,5 +1,5 @@
 # Python与TRL环境：配置、执行和验证
-更新：2026-12-03。推理依赖已锁定；真实训练组待2.5后核对。当前状态以[学习进度](../../01-学习进度.md)为准，历史输出保留于学习记录。
+推理与候选训练依赖已锁定；训练组远程安装、导入与GPU运行仍待验证。当前状态以[学习进度](../../01-学习进度.md)为准，历史输出保留于学习记录。
 
 ## 文件与职责
 
@@ -46,6 +46,9 @@ init复制模板，不覆盖已有文件。Python路径默认/root/miniconda3/bi
 | status | 只读代码版本、解释器和配置存在情况 |
 | check | 检查导入、CUDA构建；有卡做GPU运算，无卡明确跳过 |
 | sync | 仅明确依赖变化时安装；固定Python3.12，错误环境停止 |
+| sync-train | 明确增加训练依赖；保留gpu extra和tokenizer，Python3.12不变 |
+| train-check | 检查安装版本、数据、模型文件与真实GRPOConfig，无卡可运行 |
+| train-smoke | 显式确认后五次优化器更新；要求新的输出目录，待GPU实测 |
 | repair --confirm-rebuild | 显式允许uv重建错误.venv；先比较恢复镜像的成本 |
 | generate | 本地模型生成，不联网同步；自动保存回答及版本记录 |
 | download | 按配置下载固定revision模型 |
@@ -71,7 +74,17 @@ uv run --locked --python 3.14 --group tokenizer python 04-实验代码/tokenizer
 
 推理锁定torch2.12.1+cu130、Transformers5.24.1、Accelerate1.16.0。用户曾在3090/4090验证最小运算；之后发生重建事故，恢复状态须重新检查。安装、导入、GPU加法、模型加载、生成、训练分别验收。
 
-训练尚无train依赖组，train_grpo.py是候选实现，dry-run可用，真实训练明确停止。2.5后助手负责核对版本、加入训练组与锁文件及入口，再做配置检查、5步短跑、保存重载和评估。不临时pip安装，不宣称默认GRPOTrainer等同原论文全部设置。loss_type、scale_rewards和采样参数已显式声明，实际接口及显存仍待验证。[TRL官方文档](https://huggingface.co/docs/trl/grpo_trainer)。
+候选train组固定TRL1.20.0、datasets5.2.0，并保留torch2.12.1+cu130、Transformers5.24.1、Accelerate1.16.0。只在Linux/Python3.12选择训练包，个人PC不安装该组。已核对PyPI wheel中GRPOConfig字段和processing_class接口，尚未实际导入构造。来源：[TRL1.20.0发布包](https://pypi.org/project/trl/1.20.0/)。
+
+迁移影响：新锁文件不要求重建.venv、修改用户remote.env或重做镜像。确认恢复环境正常后，使用已推送remote.sh的sync-train，显式保留gpu extra、tokenizer并加train组；安装仍可能下载新增包。sync/sync-train采用--inexact，防止推理安装卸载已有训练包；这也意味着不会清理额外手工安装包，train-check仍对关键版本严格检查。不要在本地Windows安装完整栈，不手动pip补包。旧镜像仍可用于推理；验证训练环境后再决定保存新版镜像。
+
+train-check不加载权重、不生成回答，检查数据全部划分的模板加法、跨划分重复、模型文件存在、依赖导入和CPU模式GRPOConfig。通过后仍需GPU检查和采样终止审计。五步候选配置：G4、单卡batch4、累积1、长度128、beta0、格式权重0、loss_type=grpo、scale_rewards=group、token级概率比、num_iterations=1、AdamW。权重以FP32加载，显式按设备选BF16/FP16自动混合精度，避免纯低精度权重下小更新丢失；显存须真实验收。
+
+截断政策：mask_truncated_completions=True，未正常结束的回答不提供策略损失，但这不能消除它对组奖励统计的所有影响。新eval逐条保存EOS标记和生成token IDs，report --no-eos展示原文；历史文件没有这些字段时明确拒绝猜测。之前2/128无EOS的具体记录不能从旧文本精确还原，保留旧证据，训练前需固定配置的新诊断输出，不覆盖旧基线。
+
+产物：rollouts.jsonl保存实际问题/回答/标准答案/v2分数；gradient_steps.jsonl保存每步梯度范数；parameter_probe.json保存三个参数片段变化与显存峰值；trainer_log.json保存训练日志；final保存模型/tokenizer；reload_check.json记录保存重载后的参数片段与tokenizer抽样比较。片段未变化不能证明所有参数未更新，片段相等也不是完整文件等价证明。五步通过后仍需加载新模型做实际生成/评估，不能只凭零loss或参数片段判定训练有效。
+
+v2奖励仍是有限表达覆盖下的可验证答案通过率，未提取不等于数学错误。此定义保持冻结，后续不按验证集继续修正正则；短跑只验链路，不以分数上升声称算术能力提升。
 
 优先无卡下载，有卡后运行短生成。按量实例关机释放GPU，可能无法立即重启；不能为检查而反复关机。系统盘镜像保存环境，数据盘保存模型/产物；同实例更换镜像保留数据盘，换实例需另迁数据。[AutoDL说明](https://www.autodl.com/docs/instance_data/)。
 

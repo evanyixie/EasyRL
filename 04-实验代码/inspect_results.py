@@ -8,8 +8,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--file', required=True)
     parser.add_argument('--unparsed', action='store_true', help='按v2重新检查，只展示无法提取的原回答')
+    parser.add_argument('--no-eos', action='store_true', help='展示保存了token终止信息且未检测到EOS的回答')
     args = parser.parse_args()
     rows = [json.loads(line) for line in Path(args.file).read_text(encoding='utf-8').splitlines() if line.strip()]
+    if args.no_eos:
+        if any('eos_detected' not in row for row in rows):
+            raise SystemExit('旧文件未保存逐条EOS信息，不能凭文本猜测；保留旧文件，需新采样诊断。')
+        for index, row in enumerate(rows, 1):
+            for candidate, (text, ended) in enumerate(zip(row['completions'], row['eos_detected']), 1):
+                if not ended:
+                    print(json.dumps(dict(question_number=index, candidate=candidate,
+                                          question=row['question'], ground_truth=row['ground_truth'],
+                                          completion=text), ensure_ascii=False))
+        return
     if args.unparsed:
         from answer_rules import score
         count = 0

@@ -77,7 +77,8 @@ EasyRL/
 │  ├─ 13-第2章第02节.md
 │  ├─ 14-第2章第03节.md
 │  ├─ 15-第2章第04节.md
-│  └─ 16-第2章第05节.md
+│  ├─ 16-第2章第05节.md
+│  └─ 17-第2章第06节.md
 ├─ 04-实验代码/
 │  ├─ bandit.py
 │  ├─ core_math.py
@@ -95,6 +96,8 @@ EasyRL/
 │  ├─ remote.sh
 │  ├─ remote.env.example
 │  ├─ test_remote.py
+│  ├─ test_training.py
+│  ├─ training_checks.py
 │  ├─ prepare_arithmetic.py
 │  ├─ prepare_data.py
 │  ├─ rewards.py
