@@ -212,6 +212,7 @@ def main():
         raise SystemExit('没有检测到GPU，未构造训练配置或加载权重；无卡只运行train-check')
     config = build_config(args, cpu=args.config_check)
     if args.config_check:
+        json.loads(config.to_json_string())
         print('训练配置检查通过：依赖导入、加法数据审计、模型文件存在、GRPOConfig构造。')
         print('未加载权重、未生成回答、未训练；CPU检查不证明GPU/显存兼容。')
         print(json.dumps({k: getattr(config, k) for k in (
@@ -245,8 +246,8 @@ def main():
     )
     with open(os.path.join(args.output, "experiment_args.json"), "w", encoding="utf-8") as f:
         json.dump(vars(args), f, ensure_ascii=False, indent=2)
-    config.to_json_file(os.path.join(args.output, "grpo_config.json"))
     from experiment_io import metadata, write_json
+    write_json(os.path.join(args.output, "grpo_config.json"), json.loads(config.to_json_string()))
     write_json(os.path.join(args.output, 'run_metadata.json'), metadata(args, data_audit=audit))
     trainer.train(resume_from_checkpoint=args.resume_from_checkpoint)
     trainer.save_model(os.path.join(args.output, "final"))
