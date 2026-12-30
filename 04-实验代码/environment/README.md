@@ -1,5 +1,7 @@
 # 远程环境模块
 
+依赖和GPU验收后，在仓库根目录运行 `bash 04-实验代码/remote.sh prepare-smoke`，复用已有训练集或首次生成，审计三个划分，按固定版本下载或复用模型，再检查训练配置。对照2.4记录中的摘要后单独启动训练。镜像恢复时先做 image-check。
+
 保存镜像前执行 `bash 04-实验代码/remote.sh image-check`。解析解释器符号链接并核对关键包与配置的文件系统。跨盘时停止并报告，迁机后须验证实际恢复。
 
 统一入口为上级 remote.sh。平台模板在上级 remote*.env.example，实例覆盖保存在用户 remote.env。remote_profiles.sh 负责平台选择、只读检查和准备流程，各平台 defaults 负责挂载与镜像解释器策略，sync.sh 负责显式安装与版本保护。GPU 精度由训练脚本依据当前设备能力选择。

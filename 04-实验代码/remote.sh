@@ -184,6 +184,16 @@ PY
             --max-completion-length 128 --beta 0 --format-weight 0 \
             --loss-type grpo --scale-rewards group
         ;;
+    prepare-smoke)
+        require_env
+        data_root=06-实验产物/01-数据/arithmetic
+        if [[ ! -e "$data_root/train.jsonl" ]]; then
+            bash "$task_dir/remote.sh" data
+        fi
+        bash "$task_dir/remote.sh" validate --data "$data_root" --arithmetic
+        bash "$task_dir/remote.sh" download
+        exec bash "$task_dir/remote.sh" train-check
+        ;;
     generate)
         require_env
         model_path="$HF_HOME/hub/models--Qwen--Qwen2.5-0.5B-Instruct/snapshots/$EASYRL_MODEL_REVISION"
