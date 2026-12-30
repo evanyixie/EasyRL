@@ -277,7 +277,14 @@ PY
         ;;
     pull)
         enable_acceleration
-        timeout 40s git -c http.version=HTTP/1.1 pull --ipv4 --ff-only || {
+        pull_options=(-c http.version=HTTP/1.1)
+        pull_flags=(--ff-only)
+        if [[ "${EASYRL_PLATFORM:-autodl}" == gpushare ]]; then
+            pull_options+=(-c protocol.version=0)
+        else
+            pull_flags+=(--ipv4)
+        fi
+        timeout 40s git "${pull_options[@]}" pull "${pull_flags[@]}" || {
             code=$?
             if [[ "$code" == 124 ]]; then echo 'Git拉取超时；可独立执行 remote.sh restore-env 恢复镜像环境。' >&2; fi
             exit "$code"
