@@ -111,7 +111,12 @@ def main():
         assert '/.local/share/easyrl/python/cpython-3.12.12' in result.stdout, (result.stdout,result.stderr)
         assert config.read_bytes() == old_config
         assert '/.local/share/easyrl/python/cpython-3.12.12' in run('check-env').stdout
-        print("PASS: 用户配置不覆盖；错误版本阻止生成/同步/检查/下载且不改环境；未知操作拒绝。")
+        for version, expected in [('570.211.01', 1), ('580.178.04', 0), ('595.1', 0)]:
+            result = subprocess.run([bash, '-c', 'source "$1"; fixture_driver="$2"; nvidia-smi() { echo "$fixture_driver"; }; check_driver',
+                                     'fixture', (scripts / 'environment' / 'driver.sh').as_posix(), version],
+                                    capture_output=True)
+            assert result.returncode == expected, (version, result.stderr)
+        print("PASS: 配置保护、解释器约束及驱动分支检查。")
 
 
 if __name__ == "__main__":

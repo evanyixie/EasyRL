@@ -16,6 +16,10 @@ case "$action" in
     prepare-smoke) action=prepare-training ;;
 esac
 cd -- "$project_dir"
+source "$task_dir/environment/driver.sh"
+case "$action" in
+    restore-env|install-env|train-smoke) check_driver ;;
+esac
 if [[ "$action" == restore-env || "$action" == prepare-image ]]; then
     source "$task_dir/environment/restore.sh"
     exit 0
@@ -164,6 +168,7 @@ case "$action" in
         ;;
     check)
         require_env
+        check_driver
         .venv/bin/python - <<'PY'
 import torch
 import transformers

@@ -70,6 +70,7 @@ prepare_remote() {
     echo "模型版本 $EASYRL_MODEL_REVISION"
     if [[ -n "${HF_ENDPOINT:-}" ]]; then echo '模型来源：用户配置端点'; else echo '模型来源：官方默认端点'; fi
     local failed=0
+    check_driver || failed=1
     if [[ -n "${EASYRL_MANAGED_PYTHON:-}" && -z "${UV_PYTHON_INSTALL_DIR:-}" ]]; then
         echo '旧配置缺少 UV_PYTHON_INSTALL_DIR，请对照平台模板迁移。'
         failed=1
