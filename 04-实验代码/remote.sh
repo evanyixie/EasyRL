@@ -7,7 +7,7 @@ config_file="${XDG_CONFIG_HOME:-$HOME/.config}/easyrl/remote.env"
 action="${1:-help}"
 if (($#)); then shift; fi
 cd -- "$project_dir"
-if [[ "$action" == restore ]]; then
+if [[ "$action" == restore || "$action" == image-prepare ]]; then
     source "$task_dir/environment/restore.sh"
     exit 0
 fi
@@ -30,7 +30,7 @@ if [[ "$action" == help ]]; then
     echo '新机先 doctor --platform gpushare 只读预检，setup --platform gpushare 初始化并安装训练依赖及检查。'
     echo '恒源云示例：inventory gpushare PyTorch_2.9.1_CUDA_12.8.1'
     echo 'inventory 平台标识 镜像名称 镜像版本：保存系统及项目依赖快照'
-    echo '用法：bash 04-实验代码/remote.sh doctor|setup|status|init|sync|sync-train|repair|check|train-check|train-smoke|generate|download|data|validate|eval|report|rescore|backup|pull'
+    echo '用法：bash 04-实验代码/remote.sh doctor|setup|restore|image-prepare|image-check|prepare-smoke|status|init|sync|sync-train|repair|check|train-check|train-smoke|generate|download|data|validate|eval|report|rescore|backup|pull'
     echo 'init写入用户配置；sync只同步匹配版本的环境；repair允许重建错误版本环境。'
     echo 'check检查导入和GPU；generate运行已安装环境；download/pull按配置启用加速。'
     exit 0
@@ -119,7 +119,11 @@ fi
 version_of() { "$1" -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")'; }
 require_env() {
     if [[ ! -x .venv/bin/python ]]; then
-        echo '缺少项目环境，请先执行remote.sh sync。' >&2; exit 1
+        if [[ -L .venv/bin/python ]]; then
+            echo "项目解释器断链：$(readlink .venv/bin/python)，请执行 remote.sh restore。" >&2
+            exit 1
+        fi
+        echo '缺少项目环境，请先执行remote.sh setup。'  >&2; exit 1
     fi
     if [[ "$(version_of .venv/bin/python)" != "$EASYRL_PYTHON_VERSION" ]]; then
         echo '项目环境版本不符，已停止；确认后使用remote.sh repair修复。' >&2; exit 1
@@ -259,7 +263,11 @@ PY
         ;;
     pull)
         enable_acceleration
-        timeout 40s git -c http.version=HTTP/1.1 pull --ipv4 --ff-only
+        timeout 40s git -c http.version=HTTP/1.1 pull --ipv4 --ff-only || {
+            code=$?
+            if [[ "$code" == 124 ]]; then echo 'Git拉取超时；可独立执行 remote.sh restore 恢复镜像环境。' >&2; fi
+            exit "$code"
+        }
         git log -1 --oneline
         ;;
     *) echo "未知操作：$action" >&2; exit 2 ;;

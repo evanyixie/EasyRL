@@ -15,11 +15,16 @@ def main():
         target = path.resolve(strict=True)
         local = target.stat().st_dev == root_device
         print(name, target, '根文件系统' if local else '其他文件系统')
+        if not local and name in ('项目解释器', '基础解释器') and len(sys.argv) == 3:
+            backup = Path(sys.argv[2]).resolve(strict=True)
+            if backup.stat().st_dev == root_device and (backup / 'bin/python3.12').is_file():
+                print('旧镜像跨盘解释器已准备恢复副本，迁机后先运行 restore。')
+                continue
         if not local:
             external.append(name)
     if external:
         raise SystemExit('跨盘依赖需核对恢复方案：' + '、'.join(external))
-    print('抽查路径均在根文件系统，镜像恢复后仍需实测。')
+    print('关键路径抽查通过，镜像恢复后仍需实测。')
 
 
 if __name__ == '__main__':
