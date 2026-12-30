@@ -2,9 +2,12 @@
 EASYRL_DATA_MOUNT=/hy-tmp
 if [[ "$EASYRL_PYTHON" == "$HOME/.local/bin/python3.12" && ! -e "$EASYRL_PYTHON" && ! -L "$EASYRL_PYTHON" ]]; then
     echo '识别到恒源云旧模板的空解释器路径，本次按数据盘模板解析。'
-    : "${UV_PYTHON_INSTALL_DIR:=/hy-tmp/easyrl-runtime/python}"
+    : "${UV_PYTHON_INSTALL_DIR:=$HOME/.local/share/easyrl/python}"
     managed_path="$UV_PYTHON_INSTALL_DIR/cpython-3.12.12-linux-x86_64-gnu/bin/python3.12"
-    if [[ -x "$managed_path" || ( ! -e "$project_dir/.venv" && ! -L "$project_dir/.venv" ) ]]; then
+    if [[ -L "$project_dir/.venv/bin/python" && "$(readlink "$project_dir/.venv/bin/python")" == /hy-tmp/easyrl-runtime/python/* ]]; then
+        UV_PYTHON_INSTALL_DIR=/hy-tmp/easyrl-runtime/python
+        EASYRL_PYTHON="$(readlink "$project_dir/.venv/bin/python")"
+    elif [[ -x "$managed_path" || ( ! -e "$project_dir/.venv" && ! -L "$project_dir/.venv" ) ]]; then
         EASYRL_PYTHON="$managed_path"
     fi
 fi

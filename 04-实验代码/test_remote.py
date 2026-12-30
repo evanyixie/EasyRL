@@ -104,7 +104,7 @@ def main():
         env['HOME'] = root.as_posix()
         old_config = config.read_bytes()
         result = run('doctor')
-        assert '/hy-tmp/easyrl-runtime/python/cpython-3.12.12' in result.stdout, (result.stdout,result.stderr)
+        assert '/.local/share/easyrl/python/cpython-3.12.12' in result.stdout, (result.stdout,result.stderr)
         assert config.read_bytes() == old_config
         print("PASS: 用户配置不覆盖；错误版本阻止生成/同步/检查/下载且不改环境；未知操作拒绝。")
 

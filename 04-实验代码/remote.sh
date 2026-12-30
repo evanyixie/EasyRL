@@ -7,6 +7,10 @@ config_file="${XDG_CONFIG_HOME:-$HOME/.config}/easyrl/remote.env"
 action="${1:-help}"
 if (($#)); then shift; fi
 cd -- "$project_dir"
+if [[ "$action" == restore ]]; then
+    source "$task_dir/environment/restore.sh"
+    exit 0
+fi
 
 if [[ "$action" == doctor || "$action" == setup ]]; then
     source "$task_dir/environment/remote_profiles.sh"
@@ -135,6 +139,10 @@ enable_acceleration() {
 }
 case "$action" in
     image-check)
+        if [[ -L .venv/bin/python && ! -x .venv/bin/python ]]; then
+            echo "解释器链接失效：$(readlink .venv/bin/python)，请执行 remote.sh restore。" >&2
+            exit 1
+        fi
         require_env
         exec .venv/bin/python -B "$task_dir/environment/image_check.py" "$config_file"
         ;;
