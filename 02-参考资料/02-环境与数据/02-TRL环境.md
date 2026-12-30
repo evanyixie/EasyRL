@@ -19,6 +19,8 @@ uv run默认会同步环境，--locked仅禁止修改锁文件，不禁止环境
 
 ### 迁机快速配置
 
+环境模块位于 [environment](../../04-实验代码/environment/README.md)。旧恒源云实例首次创建环境时，入口自动识别缺失的默认解释器并应用数据盘路径。平台切换先执行 doctor，再按需执行 setup。
+
 Linux x86_64 已有仓库、Git、uv 时，在项目根目录执行以下两条命令，恢复实例已有环境时优先 doctor 和 check，仅在缺依赖时 setup。
 
 ```bash

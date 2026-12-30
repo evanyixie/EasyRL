@@ -9,7 +9,7 @@ if (($#)); then shift; fi
 cd -- "$project_dir"
 
 if [[ "$action" == doctor || "$action" == setup ]]; then
-    source "$task_dir/remote_profiles.sh"
+    source "$task_dir/environment/remote_profiles.sh"
     prepare_remote "$@"
     exit 0
 fi
@@ -18,7 +18,7 @@ if [[ "$action" == inventory ]]; then
         echo 'inventory 平台标识 镜像名称 镜像版本' >&2
         exit 2
     fi
-    source "$task_dir/remote_profiles.sh"
+    source "$task_dir/environment/remote_profiles.sh"
     platform_template "$1" >/dev/null
     exec python3 "$task_dir/environment_inventory.py" "$@"
 fi
@@ -53,7 +53,7 @@ if [[ "$action" == init ]]; then
             *) echo "未知初始化选项：$1" >&2; exit 2 ;;
         esac
     done
-    source "$task_dir/remote_profiles.sh"
+    source "$task_dir/environment/remote_profiles.sh"
     template="$(platform_template "$platform")"
     if [[ "$platform" == generic && -z "$data_dir" && ! -f "$config_file" ]]; then
         echo '通用平台必须用--data-dir指定已确认的数据盘目录。' >&2; exit 2
@@ -95,7 +95,7 @@ fi
 # 仅加载用户自己保存的配置；不修改.bashrc或全局解释器。
 set -a
 source "$config_file"
-platform_defaults="$task_dir/remote.${EASYRL_PLATFORM:-autodl}.defaults"
+platform_defaults="$task_dir/environment/remote.${EASYRL_PLATFORM:-autodl}.defaults"
 if [[ -f "$platform_defaults" ]]; then source "$platform_defaults"; fi
 set +a
 export PATH="$HOME/.local/bin:$PATH"
@@ -135,33 +135,7 @@ enable_acceleration() {
 }
 case "$action" in
     sync|sync-train|repair)
-        if [[ ! -x "$EASYRL_PYTHON" ]]; then
-            if [[ -n "${EASYRL_MANAGED_PYTHON:-}" ]]; then
-                mkdir -p -- "$UV_PYTHON_INSTALL_DIR"
-                uv python install --install-dir "$UV_PYTHON_INSTALL_DIR" "$EASYRL_MANAGED_PYTHON"
-            else
-                echo "基础解释器不存在：$EASYRL_PYTHON" >&2; exit 1
-            fi
-        fi
-        if [[ "$(version_of "$EASYRL_PYTHON")" != "$EASYRL_PYTHON_VERSION" ]]; then
-            echo "基础解释器版本不符：$EASYRL_PYTHON" >&2; exit 1
-        fi
-        if [[ -d .venv && "$action" != repair ]]; then require_env; fi
-        if [[ "$action" == repair ]]; then
-            if [[ "${1:-}" != --confirm-rebuild ]]; then
-                echo '修复可能重建.venv；先核对旧镜像恢复方案。确需重建时加--confirm-rebuild。' >&2
-                exit 2
-            fi
-            echo '显式修复：uv可能重建.venv；数据盘缓存和模型保持原位。'
-        fi
-        # 国内软件源不使用学术代理。变更只作用于当前脚本进程。
-        unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY all_proxy ALL_PROXY
-        install_groups=(--group tokenizer)
-        if [[ "$action" == sync-train ]]; then install_groups+=(--group train); fi
-        # 保留此前明确安装的训练组，避免推理同步卸载训练依赖。
-        uv sync --locked --inexact --python "$EASYRL_PYTHON" --extra gpu "${install_groups[@]}"
-        require_env
-        .venv/bin/python --version
+        source "$task_dir/environment/sync.sh"
         ;;
     check)
         require_env

@@ -1,5 +1,0 @@
-# 已有恒源云配置沿用此解释器安装策略。自定义解释器由用户管理。
-EASYRL_DATA_MOUNT=/hy-tmp
-if [[ "$EASYRL_PYTHON" == /hy-tmp/easyrl-runtime/python/* ]]; then
-    : "${EASYRL_MANAGED_PYTHON:=3.12.12}"
-fi

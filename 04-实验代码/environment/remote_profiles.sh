@@ -49,7 +49,7 @@ prepare_remote() {
     else
         source "$template"
     fi
-    if [[ -f "$task_dir/remote.$platform.defaults" ]]; then source "$task_dir/remote.$platform.defaults"; fi
+    if [[ -f "$task_dir/environment/remote.$platform.defaults" ]]; then source "$task_dir/environment/remote.$platform.defaults"; fi
     if [[ -n "$data_dir" ]]; then
         UV_CACHE_DIR="$data_dir/uv-cache"
         HF_HOME="$data_dir/huggingface"
