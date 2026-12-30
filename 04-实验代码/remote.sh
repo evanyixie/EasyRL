@@ -8,18 +8,25 @@ action="${1:-help}"
 if (($#)); then shift; fi
 cd -- "$project_dir"
 
+if [[ "$action" == doctor || "$action" == setup ]]; then
+    source "$task_dir/remote_profiles.sh"
+    prepare_remote "$@"
+    exit 0
+fi
 if [[ "$action" == inventory ]]; then
     if [[ -z "${2:-}" || ! ( ( $# == 3 && -n "$3" ) || ( $# == 2 && "$1" == gpushare ) ) ]]; then
         echo 'inventory 平台标识 镜像名称 镜像版本' >&2
         exit 2
     fi
-    case "$1" in autodl|gpushare|generic) ;; *) exit 2 ;; esac
+    source "$task_dir/remote_profiles.sh"
+    platform_template "$1" >/dev/null
     exec python3 "$task_dir/environment_inventory.py" "$@"
 fi
 if [[ "$action" == help ]]; then
+    echo '新机先 doctor --platform gpushare 只读预检，setup --platform gpushare 初始化并安装训练依赖及检查。'
     echo '恒源云示例：inventory gpushare PyTorch_2.9.1_CUDA_12.8.1'
     echo 'inventory 平台标识 镜像名称 镜像版本：保存系统及项目依赖快照'
-    echo '用法：bash 04-实验代码/remote.sh status|init|sync|sync-train|repair|check|train-check|train-smoke|generate|download|data|validate|eval|report|rescore|backup|pull'
+    echo '用法：bash 04-实验代码/remote.sh doctor|setup|status|init|sync|sync-train|repair|check|train-check|train-smoke|generate|download|data|validate|eval|report|rescore|backup|pull'
     echo 'init写入用户配置；sync只同步匹配版本的环境；repair允许重建错误版本环境。'
     echo 'check检查导入和GPU；generate运行已安装环境；download/pull按配置启用加速。'
     exit 0
@@ -46,11 +53,8 @@ if [[ "$action" == init ]]; then
             *) echo "未知初始化选项：$1" >&2; exit 2 ;;
         esac
     done
-    case "$platform" in
-        autodl) template="$task_dir/remote.env.example" ;;
-        gpushare|generic) template="$task_dir/remote.$platform.env.example" ;;
-        *) echo '支持平台：autodl、gpushare、generic' >&2; exit 2 ;;
-    esac
+    source "$task_dir/remote_profiles.sh"
+    template="$(platform_template "$platform")"
     if [[ "$platform" == generic && -z "$data_dir" && ! -f "$config_file" ]]; then
         echo '通用平台必须用--data-dir指定已确认的数据盘目录。' >&2; exit 2
     fi
@@ -91,6 +95,8 @@ fi
 # 仅加载用户自己保存的配置；不修改.bashrc或全局解释器。
 set -a
 source "$config_file"
+platform_defaults="$task_dir/remote.${EASYRL_PLATFORM:-autodl}.defaults"
+if [[ -f "$platform_defaults" ]]; then source "$platform_defaults"; fi
 set +a
 export PATH="$HOME/.local/bin:$PATH"
 export UV_PYTHON_DOWNLOADS=never
@@ -130,9 +136,9 @@ enable_acceleration() {
 case "$action" in
     sync|sync-train|repair)
         if [[ ! -x "$EASYRL_PYTHON" ]]; then
-            if [[ "$EASYRL_PLATFORM" == gpushare ]]; then
+            if [[ -n "${EASYRL_MANAGED_PYTHON:-}" ]]; then
                 mkdir -p -- "$UV_PYTHON_INSTALL_DIR"
-                uv python install --install-dir "$UV_PYTHON_INSTALL_DIR" 3.12.12
+                uv python install --install-dir "$UV_PYTHON_INSTALL_DIR" "$EASYRL_MANAGED_PYTHON"
             else
                 echo "基础解释器不存在：$EASYRL_PYTHON" >&2; exit 1
             fi

@@ -17,6 +17,19 @@ uv run默认会同步环境，--locked仅禁止修改锁文件，不禁止环境
 
 ## 远程Linux统一入口
 
+### 迁机快速配置
+
+Linux x86_64 已有仓库、Git、uv 时，在项目根目录执行以下两条命令，恢复实例已有环境时优先 doctor 和 check，仅在缺依赖时 setup。
+
+```bash
+bash 04-实验代码/remote.sh doctor --platform gpushare
+bash 04-实验代码/remote.sh setup --platform gpushare
+```
+
+AutoDL 改用 autodl。通用机器首次使用 generic 并附 --data-dir /实际数据目录 --python /实际Python3.12路径。已有配置直接使用 doctor 或 setup。新实例无配置时按唯一数据盘目录推断，目录歧义需显式指定。已有配置与指定平台冲突时停止。旧配置缺少恒源云解释器安装目录时先备份用户配置并按模板迁移。项目环境固定在仓库 .venv，缓存按平台放数据盘。模型下载、实验数据与已有权重迁移另行执行。
+
+remote_profiles.sh 复用平台模板和实例配置，doctor 只读展示 Git、uv、解释器、磁盘、缓存路径、驱动和可见GPU。setup 先做同样检查，通过后按需初始化、同步训练依赖、检查导入与可见GPU运算。无卡状态仅验依赖。换卡沿用环境时直接 check，训练按 PyTorch 的 BF16 支持选择精度，显存容量与实际批量在训练时验收。新平台需添加 remote.平台标识.env.example，可用同名 remote.平台标识.defaults 实现安装策略与挂载要求。旧实例原有环境和用户配置继续复用。
+
 恒源云按控制台选择组合命名，首个登记为 `PyTorch_2.9.1_CUDA_12.8.1`。在仓库根目录运行 `bash 04-实验代码/remote.sh inventory gpushare PyTorch_2.9.1_CUDA_12.8.1`。脚本从名称提取框架版本及 CUDA 版本到 console_selection，image_version 使用组合标识，version_source 标明来源。若平台提供独立镜像修订号，沿用三参数入口另传修订号。驱动支持的 CUDA、解释器实装 torch 以及项目锁定版本分别核对。首台实例系统 Python 3.11.14 导入 torch 失败，镜像实装待查。
 
 首次使用镜像时，在安装前及同步后各执行一次 `bash 04-实验代码/remote.sh inventory gpushare '镜像完整名称' '版本号'`，按实际平台替换标识。入口用镜像 python3 读取基础环境及已有项目解释器的包版本，写入06-实验产物/03-结果。镜像名称和版本由控制台提供。迁移前备份记录。复用时核对平台、镜像名、镜像版本、锁文件摘要和实际安装包；有差异重新验收。新依赖组合须单独验证后再更新锁文件。

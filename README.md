@@ -94,6 +94,9 @@ EasyRL/
 │  ├─ validate_data.py
 │  ├─ test_data_audit.py
 │  ├─ remote.sh
+│  ├─ remote_profiles.sh
+│  ├─ remote.autodl.defaults
+│  ├─ remote.gpushare.defaults
 │  ├─ remote.env.example
 │  ├─ test_remote.py
 │  ├─ environment_inventory.py

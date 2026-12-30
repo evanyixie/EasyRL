@@ -18,6 +18,8 @@ def main():
         scripts.mkdir()
         entry = scripts / "remote.sh"
         shutil.copyfile(source, entry)
+        for name in ('remote_profiles.sh', 'remote.gpushare.defaults', 'remote.autodl.defaults'):
+            shutil.copyfile(source.with_name(name), scripts / name)
         shutil.copyfile(source.with_name("remote.env.example"), scripts / "remote.env.example")
         for platform in ('gpushare', 'generic'):
             name = f'remote.{platform}.env.example'
@@ -73,10 +75,25 @@ def main():
         assert b'/hy-tmp/' in content and b'EASYRL_ACCELERATE=0' in content
         assert run('init', '--platform', 'autodl').returncode == 2
         assert config.read_bytes() == content
+        assert run('doctor', '--platform', 'autodl').returncode == 2
+        assert run('setup', '--platform', 'autodl').returncode == 2
+        assert config.read_bytes() == content
         config.unlink()
         assert run('init', '--platform', 'generic', '--data-dir', '/data/some space', '--python', '/opt/python3.12').returncode == 0
         content = config.read_text(encoding='utf-8')
         assert 'EASYRL_PYTHON=/opt/python3.12' in content and '/data/some\\ space/huggingface' in content
+        with config.open('a', encoding='utf-8') as file:
+            file.write(f"\nEASYRL_PYTHON='{base.as_posix()}'\n")
+        interpreter.unlink()
+        interpreter.parent.rmdir()
+        interpreter.parent.parent.rmdir()
+        base.write_text("#!/usr/bin/env bash\nif [[ $1 == -c ]]; then echo True; else echo 3.12; fi\n", encoding='utf-8')
+        subprocess.run(['git', 'init', '-q', str(root)], check=True)
+        subprocess.run(['git', '-C', str(root), '-c', 'user.name=Test', '-c', 'user.email=test@example.org',
+                        'commit', '--allow-empty', '-qm', 'fixture'], check=True)
+        result = run('doctor')
+        assert result.returncode == 0, (result.stdout, result.stderr)
+        assert not interpreter.exists()
         print("PASS: 用户配置不覆盖；错误版本阻止生成/同步/检查/下载且不改环境；未知操作拒绝。")
 
 
