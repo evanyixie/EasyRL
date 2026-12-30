@@ -81,6 +81,10 @@ def main():
         config.write_bytes(content)
         assert run('doctor', '--platform', 'autodl').returncode == 2
         assert run('setup', '--platform', 'autodl').returncode == 2
+        assert run('install-env', '--platform', 'autodl').returncode == 2
+        for name in ('restore-env', 'prepare-image', 'check-image', 'prepare-training'):
+            result = run(name)
+            assert '未知操作' not in result.stderr, name
         assert config.read_bytes() == content
         config.unlink()
         assert run('init', '--platform', 'generic', '--data-dir', '/data/some space', '--python', '/opt/python3.12').returncode == 0
@@ -106,6 +110,7 @@ def main():
         result = run('doctor')
         assert '/.local/share/easyrl/python/cpython-3.12.12' in result.stdout, (result.stdout,result.stderr)
         assert config.read_bytes() == old_config
+        assert '/.local/share/easyrl/python/cpython-3.12.12' in run('check-env').stdout
         print("PASS: 用户配置不覆盖；错误版本阻止生成/同步/检查/下载且不改环境；未知操作拒绝。")
 
 

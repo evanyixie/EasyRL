@@ -18,7 +18,7 @@ def main():
         if not local and name in ('项目解释器', '基础解释器') and len(sys.argv) == 3:
             backup = Path(sys.argv[2]).resolve(strict=True)
             if backup.stat().st_dev == root_device and (backup / 'bin/python3.12').is_file():
-                print('旧镜像跨盘解释器已准备恢复副本，迁机后先运行 restore。')
+                print('旧镜像跨盘解释器已准备恢复副本，迁机后先运行 restore-env。')
                 continue
         if not local:
             external.append(name)

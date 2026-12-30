@@ -6,13 +6,22 @@ project_dir="$(cd -- "$task_dir/.." && pwd)"
 config_file="${XDG_CONFIG_HOME:-$HOME/.config}/easyrl/remote.env"
 action="${1:-help}"
 if (($#)); then shift; fi
+# 历史镜像及旧教程命令在入口统一映射。
+case "$action" in
+    doctor) action=check-env ;;
+    setup) action=install-env ;;
+    image-prepare) action=prepare-image ;;
+    image-check) action=check-image ;;
+    restore) action=restore-env ;;
+    prepare-smoke) action=prepare-training ;;
+esac
 cd -- "$project_dir"
-if [[ "$action" == restore || "$action" == image-prepare ]]; then
+if [[ "$action" == restore-env || "$action" == prepare-image ]]; then
     source "$task_dir/environment/restore.sh"
     exit 0
 fi
 
-if [[ "$action" == doctor || "$action" == setup ]]; then
+if [[ "$action" == check-env || "$action" == install-env ]]; then
     source "$task_dir/environment/remote_profiles.sh"
     prepare_remote "$@"
     exit 0
@@ -27,10 +36,10 @@ if [[ "$action" == inventory ]]; then
     exec python3 "$task_dir/environment_inventory.py" "$@"
 fi
 if [[ "$action" == help ]]; then
-    echo '新机先 doctor --platform gpushare 只读预检，setup --platform gpushare 初始化并安装训练依赖及检查。'
+    echo '新机先 check-env --platform gpushare 只读预检，install-env --platform gpushare 初始化并安装训练依赖及检查。'
     echo '恒源云示例：inventory gpushare PyTorch_2.9.1_CUDA_12.8.1'
     echo 'inventory 平台标识 镜像名称 镜像版本：保存系统及项目依赖快照'
-    echo '用法：bash 04-实验代码/remote.sh doctor|setup|restore|image-prepare|image-check|prepare-smoke|status|init|sync|sync-train|repair|check|train-check|train-smoke|generate|download|data|validate|eval|report|rescore|backup|pull'
+    echo '用法：bash 04-实验代码/remote.sh check-env|install-env|restore-env|prepare-image|check-image|prepare-training|status|init|sync|sync-train|repair|check|train-check|train-smoke|generate|download|data|validate|eval|report|rescore|backup|pull'
     echo 'init写入用户配置；sync只同步匹配版本的环境；repair允许重建错误版本环境。'
     echo 'check检查导入和GPU；generate运行已安装环境；download/pull按配置启用加速。'
     exit 0
@@ -120,10 +129,10 @@ version_of() { "$1" -c 'import sys; print(f"{sys.version_info.major}.{sys.versio
 require_env() {
     if [[ ! -x .venv/bin/python ]]; then
         if [[ -L .venv/bin/python ]]; then
-            echo "项目解释器断链：$(readlink .venv/bin/python)，请执行 remote.sh restore。" >&2
+            echo "项目解释器断链：$(readlink .venv/bin/python)，请执行 remote.sh restore-env。" >&2
             exit 1
         fi
-        echo '缺少项目环境，请先执行remote.sh setup。'  >&2; exit 1
+        echo '缺少项目环境，请先执行remote.sh install-env。'  >&2; exit 1
     fi
     if [[ "$(version_of .venv/bin/python)" != "$EASYRL_PYTHON_VERSION" ]]; then
         echo '项目环境版本不符，已停止；确认后使用remote.sh repair修复。' >&2; exit 1
@@ -142,9 +151,9 @@ enable_acceleration() {
     fi
 }
 case "$action" in
-    image-check)
+    check-image)
         if [[ -L .venv/bin/python && ! -x .venv/bin/python ]]; then
-            echo "解释器链接失效：$(readlink .venv/bin/python)，请执行 remote.sh restore。" >&2
+            echo "解释器链接失效：$(readlink .venv/bin/python)，请执行 remote.sh restore-env。" >&2
             exit 1
         fi
         require_env
@@ -196,7 +205,7 @@ PY
             --max-completion-length 128 --beta 0 --format-weight 0 \
             --loss-type grpo --scale-rewards group
         ;;
-    prepare-smoke)
+    prepare-training)
         require_env
         data_root=06-实验产物/01-数据/arithmetic
         if [[ ! -e "$data_root/train.jsonl" ]]; then
@@ -265,7 +274,7 @@ PY
         enable_acceleration
         timeout 40s git -c http.version=HTTP/1.1 pull --ipv4 --ff-only || {
             code=$?
-            if [[ "$code" == 124 ]]; then echo 'Git拉取超时；可独立执行 remote.sh restore 恢复镜像环境。' >&2; fi
+            if [[ "$code" == 124 ]]; then echo 'Git拉取超时；可独立执行 remote.sh restore-env 恢复镜像环境。' >&2; fi
             exit "$code"
         }
         git log -1 --oneline

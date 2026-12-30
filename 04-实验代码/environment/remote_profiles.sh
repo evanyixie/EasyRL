@@ -91,7 +91,7 @@ prepare_remote() {
             echo '基础解释器版本不符，请核对镜像路径。'; failed=1
         fi
     elif [[ -n "${EASYRL_MANAGED_PYTHON:-}" && -n "${UV_PYTHON_INSTALL_DIR:-}" ]]; then
-        echo 'setup 将安装平台指定的 Python 3.12'
+        echo 'install-env 将安装平台指定的 Python 3.12'
     else
         echo '缺少基础解释器，请核对旧配置及镜像路径。'; failed=1
     fi
@@ -114,7 +114,7 @@ prepare_remote() {
         echo '未发现nvidia-smi，无卡可准备依赖'
     fi
     if ((failed)); then echo '环境检查有待处理项，已停止。' >&2; return 1; fi
-    if [[ "$action" == doctor ]]; then echo '预检通过，可执行 setup'; return; fi
+    if [[ "$action" == check-env ]]; then echo '预检通过，可执行 install-env'; return; fi
     if [[ ! -f "$config_file" ]]; then
         bash "$task_dir/remote.sh" init --platform "$platform" "${init_args[@]}"
     fi

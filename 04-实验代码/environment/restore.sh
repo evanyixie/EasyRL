@@ -3,8 +3,8 @@ export PATH="$HOME/.local/bin:$PATH"
 unset PYTHONHOME PYTHONPATH VIRTUAL_ENV UV_PYTHON UV_SYSTEM_PYTHON
 entry=.venv/bin/python
 destination_backup=''
-[[ -f "$config_file" ]] || { echo '配置缺失，请先运行 doctor。'; exit 1; }
-[[ -f .venv/pyvenv.cfg ]] || { echo '缺少项目环境，请运行 doctor。'; exit 1; }
+[[ -f "$config_file" ]] || { echo '配置缺失，请先运行 check-env。'; exit 1; }
+[[ -f .venv/pyvenv.cfg ]] || { echo '缺少项目环境，请运行 check-env。'; exit 1; }
 version="$(sed -n 's/^version_info = //p' .venv/pyvenv.cfg | tr -d '\r')"
 [[ "$version" =~ ^3\.12\.[0-9]+$ ]] || { echo "无法确认原解释器版本：$version"; exit 1; }
 target="$(readlink "$entry" || true)"
@@ -19,8 +19,8 @@ case "$target" in
     "$install_root/cpython-3.12-linux-x86_64-gnu/bin/python3.12"|"$install_root/$runtime/bin/python3.12")
         grep -qx 'EASYRL_PLATFORM=gpushare' "$config_file" || { echo '恒源云配置不匹配'; exit 1; }
         mountpoint -q /hy-tmp || { echo '/hy-tmp 未挂载'; exit 1; }
-        if [[ "$action" == image-prepare ]]; then
-            verify_python "$entry" || { echo '先运行 restore 恢复解释器'; exit 1; }
+        if [[ "$action" == prepare-image ]]; then
+            verify_python "$entry" || { echo '先运行 restore-env 恢复解释器'; exit 1; }
             if [[ ! -e "$backup" ]]; then
                 mkdir -p -- "$(dirname "$backup")"
                 temp_dir="$(mktemp -d "$backup.tmp.XXXXXX")"
@@ -49,13 +49,13 @@ case "$target" in
         fi
         ;;
 esac
-verify_python "$entry" || { echo '解释器版本或运行库异常，请运行 doctor，原环境保留。'; exit 1; }
+verify_python "$entry" || { echo '解释器版本或运行库异常，请运行 check-env，原环境保留。'; exit 1; }
 "$entry" -IB -c 'import sys, trl, datasets; from trl import GRPOTrainer; print(sys.executable, sys.version, trl.__version__, datasets.__version__)'
 bash "$task_dir/remote.sh" check
-if [[ "$action" == image-prepare ]]; then
+if [[ "$action" == prepare-image ]]; then
     if [[ -n "${destination_backup:-}" ]]; then
         .venv/bin/python -B "$task_dir/environment/image_check.py" "$config_file" "$destination_backup"
     else
-        bash "$task_dir/remote.sh" image-check
+        bash "$task_dir/remote.sh" check-image
     fi
 fi
