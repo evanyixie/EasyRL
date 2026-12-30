@@ -6,6 +6,17 @@ destination_backup=''
 [[ -f "$config_file" ]] || { echo '配置缺失，请先运行 check-env。'; exit 1; }
 [[ -f .venv/pyvenv.cfg ]] || { echo '缺少项目环境，请运行 check-env。'; exit 1; }
 version="$(sed -n 's/^version_info = //p' .venv/pyvenv.cfg | tr -d '\r')"
+version_file=.venv/easyrl-python-version
+if [[ "$version" == 3.12 ]]; then
+    if [[ -x "$entry" ]]; then
+        version="$("$entry" -IB -c 'import platform; print(platform.python_version())')"
+    elif [[ -f "$version_file" ]]; then
+        version="$(cat "$version_file")"
+    else
+        echo '旧环境仅记录3.12且解释器已断链，需要从原安装记录确认补丁版本。' >&2
+        exit 1
+    fi
+fi
 [[ "$version" =~ ^3\.12\.[0-9]+$ ]] || { echo "无法确认原解释器版本：$version"; exit 1; }
 target="$(readlink "$entry" || true)"
 echo "原Python版本 $version，项目入口 $entry，链接目标 $target"
@@ -35,6 +46,8 @@ case "$target" in
             [[ "$(stat -c %d "$backup")" == "$(stat -c %d /)" ]] || { echo '解释器副本位于其他文件系统'; exit 1; }
             echo "系统盘恢复副本已验证：$backup"
             destination_backup="$backup"
+            printf '%s\n' "$version" > "$version_file.tmp"
+            mv -T -- "$version_file.tmp" "$version_file"
         elif [[ ! -x "$entry" ]]; then
             if verify_python "$backup/bin/python3.12"; then
                 destination="${target%/bin/python3.12}"
