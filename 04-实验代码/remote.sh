@@ -142,18 +142,7 @@ require_env() {
         echo '项目环境版本不符，已停止；确认后使用remote.sh repair修复。' >&2; exit 1
     fi
 }
-enable_acceleration() {
-    if [[ "${EASYRL_ACCELERATE:-0}" == 1 ]]; then
-        if [[ ! -f /etc/network_turbo ]]; then
-            echo '未找到平台加速脚本；请修改用户配置EASYRL_ACCELERATE=0或检查平台。' >&2
-            exit 1
-        fi
-        # 平台脚本可能读取未定义变量，完成加载后恢复严格检查。
-        set +u
-        source /etc/network_turbo
-        set -u
-    fi
-}
+source "$task_dir/environment/network.sh"
 case "$action" in
     check-image)
         if [[ -L .venv/bin/python && ! -x .venv/bin/python ]]; then
@@ -251,14 +240,7 @@ PY
         exec .venv/bin/python "$task_dir/eval.py" --model "$model_path" "$@"
         ;;
     mirror)
-        if [[ "${EASYRL_PLATFORM:-autodl}" != autodl ]]; then
-            echo '该配置迁移仅适用于AutoDL' >&2
-            exit 2
-        fi
-        if ! grep -qxF 'HF_ENDPOINT=https://hf-mirror.com' "$config_file"; then
-            printf '\nHF_ENDPOINT=https://hf-mirror.com\n' >> "$config_file"
-        fi
-        echo '已配置模型镜像 https://hf-mirror.com'
+        configure_mirror
         ;;
     download)
         require_env
@@ -277,14 +259,7 @@ PY
         ;;
     pull)
         enable_acceleration
-        pull_options=(-c http.version=HTTP/1.1)
-        pull_flags=(--ff-only)
-        if [[ "${EASYRL_PLATFORM:-autodl}" == gpushare ]]; then
-            pull_options+=(-c protocol.version=0)
-        else
-            pull_flags+=(--ipv4)
-        fi
-        timeout 40s git "${pull_options[@]}" pull "${pull_flags[@]}" || {
+        pull_project || {
             code=$?
             if [[ "$code" == 124 ]]; then echo 'Git拉取超时；可独立执行 remote.sh restore-env 恢复镜像环境。' >&2; fi
             exit "$code"

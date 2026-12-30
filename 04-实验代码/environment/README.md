@@ -1,5 +1,7 @@
 # 远程环境模块
 
+网络策略由各平台 remote.*.defaults 提供，用户 remote.env 可覆盖 Git 的 EASYRL_GIT_HTTP（HTTP/1.1、HTTP/2、default）、EASYRL_GIT_PROTOCOL（0、1、2、default）、EASYRL_GIT_IP（auto、4、6）、EASYRL_GIT_TIMEOUT（秒）。network.sh 统一组装命令。加速脚本与可选模型镜像分别由 EASYRL_ACCELERATION_SCRIPT、EASYRL_MIRROR_URL 指定。已有 HF_ENDPOINT 用于模型下载。新增平台网络差异只改配置。
+
 镜像准备时若 pyvenv.cfg 仅提供 3.12，从运行中的项目解释器获取精确补丁版本，副本验证后写入 .venv/easyrl-python-version。换机断链时读取该记录。缺少精确版本证据时停止并提示核对安装记录。
 
 租卡前核对控制台驱动版本。项目 cu130 要求 Linux R580 或更高，见[NVIDIA 兼容性表](https://docs.nvidia.com/deploy/cuda-compatibility/minor-version-compatibility.html)。driver.sh 负责驱动预检，支持无卡准备。恒源云 3090 驱动570.211.01实测无法初始化，原4080 SUPER驱动580.178.04实算通过。

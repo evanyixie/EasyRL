@@ -14,3 +14,7 @@ fi
 if [[ "$EASYRL_PYTHON" == /hy-tmp/easyrl-runtime/python/* ]]; then
     : "${EASYRL_MANAGED_PYTHON:=3.12.12}"
 fi
+: "${EASYRL_GIT_IP:=auto}"
+: "${EASYRL_GIT_PROTOCOL:=0}"
+: "${EASYRL_GIT_HTTP:=HTTP/1.1}"
+: "${EASYRL_GIT_TIMEOUT:=40}"

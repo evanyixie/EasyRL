@@ -1,1 +1,7 @@
 EASYRL_DATA_MOUNT=/root/autodl-tmp
+: "${EASYRL_GIT_IP:=4}"
+: "${EASYRL_GIT_PROTOCOL:=default}"
+: "${EASYRL_GIT_HTTP:=HTTP/1.1}"
+: "${EASYRL_GIT_TIMEOUT:=40}"
+EASYRL_ACCELERATION_SCRIPT=/etc/network_turbo
+EASYRL_MIRROR_URL=https://hf-mirror.com

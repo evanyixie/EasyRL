@@ -1,0 +1,4 @@
+: "${EASYRL_GIT_IP:=auto}"
+: "${EASYRL_GIT_PROTOCOL:=default}"
+: "${EASYRL_GIT_HTTP:=HTTP/1.1}"
+: "${EASYRL_GIT_TIMEOUT:=40}"
