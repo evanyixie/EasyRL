@@ -134,6 +134,10 @@ enable_acceleration() {
     fi
 }
 case "$action" in
+    image-check)
+        require_env
+        exec .venv/bin/python -B "$task_dir/environment/image_check.py" "$config_file"
+        ;;
     sync|sync-train|repair)
         source "$task_dir/environment/sync.sh"
         ;;
