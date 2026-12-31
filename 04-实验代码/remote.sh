@@ -176,6 +176,11 @@ else:
     print('未执行GPU运算；无卡模式下正常，有卡模式下需要排查。')
 PY
         ;;
+    chapter2)
+        require_env
+        if [[ "${1:-}" == --confirm-gpu-run ]]; then check_driver; fi
+        exec .venv/bin/python "$task_dir/chapter2.py" "$@"
+        ;;
     train-check|train-smoke)
         require_env
         model_path="$HF_HOME/hub/models--Qwen--Qwen2.5-0.5B-Instruct/snapshots/$EASYRL_MODEL_REVISION"
