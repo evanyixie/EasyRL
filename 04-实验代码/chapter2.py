@@ -64,61 +64,146 @@ def run(root, name, *args):
                 raise SystemExit(f"{name} 失败，查看 {log.name}，已保留之前的结果")
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--confirm-gpu-run", action="store_true", required=True)
-    parser.parse_args()
-    os.environ["HF_HUB_OFFLINE"] = "1"
-    scripts = Path(__file__).resolve().parent
-    data = Path("06-实验产物/01-数据/arithmetic")
-    base = Path(os.environ["HF_HOME"]) / "hub/models--Qwen--Qwen2.5-0.5B-Instruct/snapshots" / os.environ["EASYRL_MODEL_REVISION"]
-    if not base.is_dir():
-        raise SystemExit("模型缓存缺失，请先运行 remote.sh download 后重试")
-    check_model_files(base)
-    if validate(data, True)["eval"]["count"] != 100:
-        raise SystemExit("需要100道验证题")
-    if shutil.disk_usage(".").free < 12 * 1024**3:
-        raise SystemExit("项目盘剩余不足12 GiB，先检查空间")
-    root = Path("06-实验产物/02-训练") / datetime.now().strftime("chapter2-%Y%m%d-%H%M%S-%f")
-    root.mkdir(parents=True, exist_ok=False)
-    print("本轮目录", root.resolve(), flush=True)
-    training = root / "02-训练"
-    train = [scripts / "train_grpo.py", "--model", base, "--data", data, "--output", training,
-             "--num-generations", 4, "--batch-size", 4, "--grad-accum", 1,
-             "--max-steps", 50, "--max-completion-length", 128, "--learning-rate", "1e-6",
-             "--beta", 0, "--format-weight", 0, "--loss-type", "grpo", "--scale-rewards", "group"]
-    evaluate = [scripts / "eval.py", "--data", data, "--split", "eval", "--limit", 100,
-                "--samples", 1, "--batch-size", 1, "--max-new-tokens", 128, "--reward-rule", "v2"]
-    before = root / "01-训练前.jsonl"
-    after = root / "03-训练后.jsonl"
-    run(root, "00-预检", *train, "--config-check")
-    snapshot = root / "00-数据"
-    snapshot.mkdir()
-    for split in ("train", "eval"):
-        shutil.copy2(data / f"{split}.jsonl", snapshot)
-    run(root, "01-训练前", *evaluate, "--model", base, "--out", before)
-    run(root, "02-训练", *train)
+STAGES = {
+    "before": "2.7-前后评估/01-训练前",
+    "train": "2.6-正式训练",
+    "after": "2.7-前后评估/02-训练后",
+    "report": "2.7-前后评估/03-分析",
+}
+
+
+def check_training(training):
     probe = json.loads((training / "parameter_probe.json").read_text())
     gradients = rows(training / "gradient_steps.jsonl")
     if probe["steps"] != 50 or not probe["any_probe_changed"] or len(gradients) != 50:
         raise SystemExit("步数或参数探针异常，请检查训练记录")
     if not all(math.isfinite(g["grad_norm"]) for g in gradients):
         raise SystemExit("梯度范数异常")
-    run(root, "03-训练后", *evaluate, "--model", training / "final", "--out", after)
-    if (data / "eval.jsonl").read_bytes() != (snapshot / "eval.jsonl").read_bytes():
-        raise SystemExit("验证集已变化，停止比较")
-    compare(rows(before), rows(after), root)
+    if not all(json.loads((training / "reload_check.json").read_text()).values()):
+        raise SystemExit("模型重载检查未通过")
+
+
+def package(root):
     archive = root / "无卡复习.tar.gz"
-    with tarfile.open(archive, "x:gz") as tar:
-        for folder in (root, snapshot, training):
-            for path in sorted(folder.iterdir()):
-                if path.is_file() and path.suffix in {".md", ".json", ".jsonl", ".log"}:
-                    tar.add(path, arcname=str(path.relative_to(root)))
-    with tarfile.open(archive) as tar:
+    temp = archive.with_suffix(".tmp")
+    files = []
+    for folder in (root, root / "00-数据", *(root / d for d in STAGES.values())):
+        files.extend(path for path in sorted(folder.iterdir())
+                     if path.is_file() and path.suffix in {".md", ".json", ".jsonl", ".log"})
+    with tarfile.open(temp, "w:gz") as tar:
+        for path in files:
+            tar.add(path, arcname=path.relative_to(root).as_posix())
+    with tarfile.open(temp) as tar:
+        if len(tar.getmembers()) != len(files):
+            raise ValueError("归档数量异常")
         for member in tar:
             if tar.extractfile(member).read() != (root / member.name).read_bytes():
                 raise ValueError(f"归档校验失败 {member.name}")
+    temp.replace(archive)
     print("实验完成，复习包已核对", archive.resolve(), "（不含模型及优化器权重）")
+
+
+def execute(stage, root):
+    target = root / STAGES[stage]
+    if target.exists():
+        print("沿用已完成阶段", target, flush=True)
+        return
+    before = root / STAGES["before"] / "回答.jsonl"
+    training = root / STAGES["train"] / "模型与日志"
+    after = root / STAGES["after"] / "回答.jsonl"
+    if stage == "after":
+        check_training(training)
+    if stage == "report":
+        target.parent.mkdir(parents=True, exist_ok=True)
+        work = root / datetime.now().strftime("report-%Y%m%d-%H%M%S-%f")
+        work.mkdir()
+        compare(rows(before), rows(after), work)
+        work.rename(target)
+        return
+
+    os.environ["HF_HUB_OFFLINE"] = "1"
+    scripts = Path(__file__).resolve().parent
+    data = Path("06-实验产物/01-数据/arithmetic")
+    base = Path(os.environ["HF_HOME"]) / "hub/models--Qwen--Qwen2.5-0.5B-Instruct/snapshots" / os.environ["EASYRL_MODEL_REVISION"]
+    snapshot = root / "00-数据"
+    audit = validate(data, True)
+    if audit["eval"]["count"] != 100:
+        raise SystemExit("需要100道验证题")
+    manifest = snapshot / "manifest.json"
+    revision = os.environ["EASYRL_MODEL_REVISION"]
+    if not manifest.exists():
+        snapshot.mkdir(exist_ok=True)
+        for split in ("train", "eval"):
+            shutil.copy2(data / f"{split}.jsonl", snapshot)
+        manifest.write_text(json.dumps(dict(revision=revision, audit=audit)), encoding="utf-8")
+    if json.loads(manifest.read_text()) != dict(revision=revision, audit=audit):
+        raise SystemExit("数据或基础模型版本已变化，请使用新轮次")
+    for split in ("train", "eval"):
+        if (data / f"{split}.jsonl").read_bytes() != (snapshot / f"{split}.jsonl").read_bytes():
+            raise SystemExit("数据与本轮快照不一致")
+    if stage != "after":
+        if not base.is_dir():
+            raise SystemExit("模型缓存缺失，请先运行 remote.sh download 后重试")
+        check_model_files(base)
+        if shutil.disk_usage(".").free < 12 * 1024**3:
+            raise SystemExit("项目盘剩余不足12 GiB，先检查空间")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    work = root / datetime.now().strftime(f"{stage}-%Y%m%d-%H%M%S-%f")
+    work.mkdir()
+    print("开始", stage, "中途失败的记录保留在", work, flush=True)
+    training = work / "模型与日志"
+    train = [scripts / "train_grpo.py", "--model", base, "--data", data, "--output", training,
+             "--num-generations", 4, "--batch-size", 4, "--grad-accum", 1,
+             "--max-steps", 50, "--max-completion-length", 128, "--learning-rate", "1e-6",
+             "--beta", 0, "--format-weight", 0, "--loss-type", "grpo", "--scale-rewards", "group"]
+    evaluate = [scripts / "eval.py", "--data", data, "--split", "eval", "--limit", 100,
+                "--samples", 1, "--batch-size", 1, "--max-new-tokens", 128, "--reward-rule", "v2"]
+    if stage == "before":
+        run(work, "预检", *train, "--config-check")
+        run(work, "训练前", *evaluate, "--model", base, "--out", work / "回答.jsonl")
+    elif stage == "train":
+        run(work, "训练", *train)
+        check_training(training)
+    else:
+        run(work, "训练后", *evaluate, "--model", root / STAGES["train"] / "模型与日志/final",
+            "--out", work / "回答.jsonl")
+    if stage != "train" and len(rows(work / "回答.jsonl")) != 100:
+        raise SystemExit("验证记录不足100条")
+    work.rename(target)
+    print("阶段完成", target, flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--stage", choices=["all", *STAGES], default="all")
+    parser.add_argument("--run", default=datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
+    parser.add_argument("--confirm-gpu-run", action="store_true")
+    args = parser.parse_args()
+    if not args.run or not args.run.replace("-", "").replace("_", "").isalnum():
+        parser.error("轮次名仅使用字母、数字、短横线及下划线")
+    if args.stage != "report" and not args.confirm_gpu_run:
+        parser.error("GPU阶段需要 --confirm-gpu-run")
+    root = Path("06-实验产物/第2章") / args.run
+    if args.stage not in ("all", "before") and not root.is_dir():
+        parser.error("先指定已完成训练前评估的 --run")
+    root.mkdir(parents=True, exist_ok=True)
+    print("本轮目录", root.resolve(), flush=True)
+    with (root / ".lock").open("a") as lock:
+        if sys.platform == "linux":
+            import fcntl
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise SystemExit("本轮正在执行，禁止并发写入同一目录")
+        for stage, folder in STAGES.items():
+            if args.stage in ("all", stage):
+                execute(stage, root)
+            if not (root / folder).is_dir():
+                raise SystemExit(f"请先完成 --stage {stage}")
+            if stage == args.stage:
+                break
+        if args.stage in ("all", "report"):
+            package(root)
 
 
 if __name__ == "__main__":

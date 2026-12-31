@@ -18,16 +18,17 @@ class ChapterTest(unittest.TestCase):
                 return
             if "--out" in args:
                 row = dict(question="a", prompt=["a"], ground_truth=1,
-                           correct=name.startswith("01"), pred=1, completions=["1"],
+                           correct=name == "训练前", pred=1, completions=["1"],
                            eos_detected=[True], reward_rule="v2", extraction_details=[dict(format_ok=True)])
                 Path(args[-1]).write_text((json.dumps(row) + "\n") * 100)
                 return
-            folder = root / name
+            folder = Path(args[args.index("--output") + 1])
             folder.mkdir()
             (folder / "parameter_probe.json").write_text('{"steps":50,"any_probe_changed":true}')
             (folder / "gradient_steps.jsonl").write_text('{"grad_norm":1}\n' * 50)
             (folder / "final").mkdir()
             (folder / "final/model.safetensors").touch()
+            (folder / "reload_check.json").write_text('{"tokenizer":true}')
 
         with tempfile.TemporaryDirectory() as temp:
             original = Path.cwd()
@@ -40,16 +41,29 @@ class ChapterTest(unittest.TestCase):
                     (data / f"{split}.jsonl").write_text("abc")
                 with (
                     patch.dict(os.environ, HF_HOME=temp, EASYRL_MODEL_REVISION="test"),
-                    patch.object(sys, "argv", ["chapter2", "--confirm-gpu-run"]),
-                    patch.object(chapter2, "run", simulate),
+                    patch.object(sys, "argv", ["chapter2", "--confirm-gpu-run", "--run", "demo"]),
+                    patch.object(chapter2, "run", side_effect=simulate) as runner,
                     patch.object(chapter2, "check_model_files"),
                     patch.object(chapter2, "validate", return_value={"eval": {"count": 100}}),
                     patch.object(chapter2.shutil, "disk_usage") as usage,
                 ):
                     usage.return_value.free = 2**38
+                    with self.assertRaises(SystemExit):
+                        sys.argv.extend(["--stage", "after"])
+                        chapter2.main()
+                    sys.argv[-1] = "before"
                     chapter2.main()
+                    sys.argv[-1] = "train"
+                    chapter2.main()
+                    sys.argv[-1] = "all"
+                    chapter2.main()
+                    self.assertEqual(runner.call_count, 4)
+                    sys.argv[:] = ["chapter2", "--run", "demo", "--stage", "report"]
+                    chapter2.main()
+                    self.assertEqual(runner.call_count, 4)
                 with tarfile.open(next(Path(".").rglob("*.tar.gz"))) as archive:
-                    self.assertIn("对→错 100 题", archive.extractfile("01-指标.md").read().decode())
+                    report = chapter2.STAGES["report"] + "/01-指标.md"
+                    self.assertIn("对→错 100 题", archive.extractfile(report).read().decode())
                     self.assertFalse(any("safetensors" in n for n in archive.getnames()))
             finally:
                 os.chdir(original)

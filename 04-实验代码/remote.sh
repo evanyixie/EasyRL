@@ -43,7 +43,7 @@ if [[ "$action" == help ]]; then
     echo '新机先 check-env --platform gpushare 只读预检，install-env --platform gpushare 初始化并安装训练依赖及检查。'
     echo '恒源云示例：inventory gpushare PyTorch_2.9.1_CUDA_12.8.1'
     echo 'inventory 平台标识 镜像名称 镜像版本：保存系统及项目依赖快照'
-    echo '用法：bash 04-实验代码/remote.sh check-env|install-env|restore-env|prepare-image|check-image|prepare-training|status|init|sync|sync-train|repair|check|train-check|train-smoke|generate|download|data|validate|eval|report|rescore|backup|pull'
+    echo '用法：bash 04-实验代码/remote.sh check-env|install-env|restore-env|prepare-image|check-image|prepare-training|status|init|sync|sync-train|repair|check|train-check|train-smoke|chapter2|generate|download|data|validate|eval|report|rescore|backup|pull'
     echo 'init写入用户配置；sync只同步匹配版本的环境；repair允许重建错误版本环境。'
     echo 'check检查导入和GPU；generate运行已安装环境；download/pull按配置启用加速。'
     exit 0
@@ -178,7 +178,7 @@ PY
         ;;
     chapter2)
         require_env
-        if [[ "${1:-}" == --confirm-gpu-run ]]; then check_driver; fi
+        if [[ " $* " == *" --confirm-gpu-run "* ]]; then check_driver; fi
         exec .venv/bin/python "$task_dir/chapter2.py" "$@"
         ;;
     train-check|train-smoke)
