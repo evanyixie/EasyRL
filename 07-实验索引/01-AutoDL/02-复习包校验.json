@@ -1,0 +1,19 @@
+{
+  "source": "autodl/autodl-01/grpo-01",
+  "archive_sha256": "4f2b38de3fa1576dbb759b76d779d10a4fbc681168aa34f27326a83fd681681e",
+  "files": {
+    "00-数据/eval.jsonl": "eeb70e1748d4b4cfe0672af1c40f094bd6593a742e86fd12bcd470ad83cfa9e8",
+    "00-数据/manifest.json": "38b00cf0d1f07c853c38eb01c2ba3dfc6f52e98f433c0ac94a17d3ae8ada7445",
+    "00-数据/train.jsonl": "f36c0f1fed6dc53702533056353931faa193228bb129ff1b3e72952f913a44ff",
+    "2.7-前后评估/01-训练前/回答.jsonl": "52a14da7da71a5999a0ffe620ea2f8d60a65a2681210e7c40675b5e25689b060",
+    "2.7-前后评估/01-训练前/回答.jsonl.meta.json": "4a90a6397c4caa42132e93ac5692571cb2193522b4860ecf764e68b468f92a55",
+    "2.7-前后评估/01-训练前/训练前.log": "234a27cec71f488a268afddb05b5dcb8f7d70de2a56d016f6c0bb4a5ea8991e2",
+    "2.7-前后评估/01-训练前/预检.log": "c30d63bd268fe84d6f836bd98e5459a10322d5bb370b21715f3eae25f126e054",
+    "2.6-正式训练/训练.log": "054d2487ef44ae15c6499468d4f824b3e469ca17de4d5246ea40eb61021b2d30",
+    "2.7-前后评估/02-训练后/回答.jsonl": "d45f1a212c160b9dd4bb3bd00b0c0d5c742418bf3d982cd7a2c0bbe222487dbb",
+    "2.7-前后评估/02-训练后/回答.jsonl.meta.json": "d83d8a4cecae754c08d0bce7a94c3e45acea8e2212783817b3464d7f994413b6",
+    "2.7-前后评估/02-训练后/训练后.log": "c2e2f87bdbb63b97438cd210d82372b4f7be1aa6a26a02385ca299110ced5a81",
+    "2.7-前后评估/03-分析/01-指标.md": "92edefc3055e980052d22611a4d4c0e58f1926a3a38b0a488ec20080ba84f832",
+    "2.7-前后评估/03-分析/02-逐题对照.md": "11cb480a5f1b55e0c0a3413539224d08fa68d1935141b2bb23d9abf06186a05f"
+  }
+}

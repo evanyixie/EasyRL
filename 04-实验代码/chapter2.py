@@ -87,7 +87,9 @@ def package(root):
     archive = root / "无卡复习.tar.gz"
     temp = archive.with_suffix(".tmp")
     files = []
-    for folder in (root, root / "00-数据", *(root / d for d in STAGES.values())):
+    training = root / STAGES["train"] / "模型与日志"
+    # 只取训练明细，避免递归收入 final、检查点及失败阶段。
+    for folder in (root, root / "00-数据", training, *(root / d for d in STAGES.values())):
         files.extend(path for path in sorted(folder.iterdir())
                      if path.is_file() and path.suffix in {".md", ".json", ".jsonl", ".log"})
     with tarfile.open(temp, "w:gz") as tar:
