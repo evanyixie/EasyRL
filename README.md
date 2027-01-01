@@ -82,6 +82,7 @@ EasyRL/
 │  ├─ 16-第2章第05节.md
 │  └─ 17-第2章第06节.md
 ├─ 04-实验代码/
+│  ├─ download_autodl_grpo01.ps1
 │  ├─ verify_review.py
 │  ├─ bandit.py
 │  ├─ core_math.py
